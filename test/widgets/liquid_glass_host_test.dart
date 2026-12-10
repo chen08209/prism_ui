@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -834,6 +836,132 @@ void main() {
 
     expect(throughout.toSet().length, greaterThan(64));
     expect(_furthest(throughout, skipped), 0);
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  testWidgets('colors parted past content drawn alone show the ground, not '
+      'black', (tester) async {
+    const ink = Color(0xFFC86450);
+    const ground = Color(0xFFF0E8E0);
+    await tester.pumpWidget(
+      _app(
+        Stack(
+          children: [
+            const Positioned.fill(child: ColoredBox(color: ground)),
+            Positioned.fill(
+              child: LensContent(
+                rect: const Rect.fromLTWH(200, 150, 240, 120),
+                textDirection: TextDirection.ltr,
+                warp: LiquidGlassStyle.lensContent(
+                  ColorScheme.fromSeed(seedColor: _blue),
+                  ground: ground,
+                ),
+                child: Stack(
+                  children: [
+                    for (var bar = 0; bar < 12; bar++)
+                      Positioned(
+                        left: 190 + bar * 23,
+                        top: 150,
+                        width: 6,
+                        height: 120,
+                        child: const ColoredBox(color: ink),
+                      ),
+                    for (var bar = 0; bar < 5; bar++)
+                      Positioned(
+                        left: 200,
+                        top: 158 + bar * 26,
+                        width: 240,
+                        height: 5,
+                        child: const ColoredBox(color: ink),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await _shadersLoaded(tester);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+
+    final frame = await _frame(tester);
+    final inks = [ink.r, ink.g, ink.b].map((c) => (c * 255).round()).toList();
+    final grounds = [
+      ground.r,
+      ground.g,
+      ground.b,
+    ].map((c) => (c * 255).round()).toList();
+    var darkest = 0;
+    var parted = 0.0;
+    for (var pixel = 0; pixel < frame.length; pixel += 4) {
+      var least = 1.0;
+      var most = 0.0;
+      for (var channel = 0; channel < 3; channel++) {
+        final value = frame[pixel + channel];
+        darkest = math.max(darkest, inks[channel] - value);
+        final inked =
+            (grounds[channel] - value) / (grounds[channel] - inks[channel]);
+        least = math.min(least, inked);
+        most = math.max(most, inked);
+      }
+      parted = math.max(parted, most - least);
+    }
+
+    expect(darkest, lessThanOrEqualTo(2), reason: 'darker than the ink');
+    expect(parted, greaterThan(0.5), reason: 'the colors still part');
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  testWidgets('the ground shows nowhere without colors parted, nor over an '
+      'opaque backdrop', (tester) async {
+    final colorScheme = ColorScheme.fromSeed(seedColor: _blue);
+    const rect = Rect.fromLTWH(200, 150, 240, 120);
+    Future<List<int>> drawn(Color ground, {required bool alone}) async {
+      final style = LiquidGlassStyle.lensContent(colorScheme, ground: ground);
+      await tester.pumpWidget(
+        _app(
+          Stack(
+            children: [
+              ..._stripes(),
+              if (alone)
+                Positioned.fill(
+                  child: LensContent(
+                    rect: rect,
+                    textDirection: TextDirection.ltr,
+                    warp: style.copyWith(dispersion: 0),
+                    child: Stack(
+                      children: [
+                        Positioned.fromRect(
+                          rect: rect.deflate(20),
+                          child: const ColoredBox(color: _red),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                _pane(rect, style: style),
+            ],
+          ),
+        ),
+      );
+      await _shadersLoaded(tester);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      return _frame(tester);
+    }
+
+    const black = Color(0xFF000000);
+    const white = Color(0xFFFFFFFF);
+    final unparted = await drawn(black, alone: true);
+    expect(unparted.toSet().length, greaterThan(64));
+    expect(_furthest(unparted, await drawn(white, alone: true)), 0);
+    // The three samples' alphas differ in their last float bit here and there.
+    final opaque = await drawn(black, alone: false);
+    expect(
+      _furthest(opaque, await drawn(white, alone: false)),
+      lessThanOrEqualTo(1),
+    );
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
   test('a pane has a middle only past all its rim reaches', () {

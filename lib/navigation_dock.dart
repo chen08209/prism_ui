@@ -13,6 +13,7 @@ import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
@@ -1638,15 +1639,28 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                           ),
                         items(lensed ? _LensPart.outside : _LensPart.both),
                         if (lensed)
-                          AnimatedBuilder(
-                            animation: _motion,
-                            builder: (_, child) => _LensContent(
-                              rect: lensRect(),
-                              lift: _lift.value,
-                              warp: ultra,
-                              child: child!,
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(
+                                child: AnimatedBuilder(
+                                  animation: _motion,
+                                  builder: (context, child) => LensContent(
+                                    rect: lensRect(),
+                                    textDirection: Directionality.of(context),
+                                    warp: ultra
+                                        ? LiquidGlassStyle.lensContent(
+                                            context.colorScheme,
+                                            ground: SurfaceLevel.floatingOf(
+                                              context.colorScheme,
+                                            ).colorOf(context.colorScheme),
+                                          ).scale(_lift.value)
+                                        : null,
+                                    child: child!,
+                                  ),
+                                  child: items(_LensPart.inside),
+                                ),
+                              ),
                             ),
-                            child: items(_LensPart.inside),
                           ),
                       ],
                     );
@@ -1788,89 +1802,6 @@ List<BoxShadow> _lensShadows(ColorScheme colorScheme, double lift) {
       offset: const Offset(0, 8),
     ),
   ];
-}
-
-/// What a lifted lens on glass shows of the destinations under it, over the
-/// [_GlassLens], with a pane of its own that warps only them: they are drawn
-/// offscreen, so that pane reads them and not the bar.
-class _LensContent extends StatelessWidget {
-  const _LensContent({
-    required this.rect,
-    required this.lift,
-    required this.warp,
-    required this.child,
-  });
-
-  final Rect rect;
-  final double lift;
-  final bool warp;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final textDirection = Directionality.of(context);
-    final clipper = _LensClip(rect, textDirection);
-    if (!warp) {
-      return Positioned.fill(
-        child: IgnorePointer(
-          child: ExcludeSemantics(
-            child: ClipPath(clipper: clipper, child: child),
-          ),
-        ),
-      );
-    }
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: ClipPath(
-            clipper: clipper,
-            clipBehavior: Clip.antiAliasWithSaveLayer,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(child: child),
-                Positioned.directional(
-                  textDirection: textDirection,
-                  start: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                  child: LiquidGlass(
-                    style: LiquidGlassStyle.lensContent(
-                      context.colorScheme,
-                    ).scale(lift),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LensClip extends CustomClipper<Path> {
-  const _LensClip(this.rect, this.textDirection);
-
-  final Rect rect;
-  final TextDirection textDirection;
-
-  @override
-  Path getClip(Size size) => AppShape.full.getOuterPath(
-    textDirection == TextDirection.ltr
-        ? rect
-        : Rect.fromLTRB(
-            size.width - rect.right,
-            rect.top,
-            size.width - rect.left,
-            rect.bottom,
-          ),
-  );
-
-  @override
-  bool shouldReclip(_LensClip oldClipper) =>
-      rect != oldClipper.rect || textDirection != oldClipper.textDirection;
 }
 
 enum _LensPart { both, outside, inside }

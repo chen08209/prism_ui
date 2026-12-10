@@ -119,6 +119,7 @@ class LiquidGlassStyle {
     this.rimAdded = 0,
     this.endShade = 0,
     this.dispersion = 0,
+    this.ground = const Color(0xFF000000),
     this.rimBlur = 0,
     this.hairline = 0,
     this.hairlineSide,
@@ -295,7 +296,10 @@ class LiquidGlassStyle {
     );
   }
 
-  factory LiquidGlassStyle.lensContent(ColorScheme colorScheme) {
+  factory LiquidGlassStyle.lensContent(
+    ColorScheme colorScheme, {
+    Color? ground,
+  }) {
     final dark = colorScheme.brightness == Brightness.dark;
     return LiquidGlassStyle(
       tint: Colors.transparent,
@@ -306,6 +310,7 @@ class LiquidGlassStyle {
       brightness: dark ? 1.33 : 1,
       rim: 0,
       dispersion: 3.6,
+      ground: ground ?? colorScheme.surface,
       rimBlur: 2.5,
     );
   }
@@ -341,6 +346,11 @@ class LiquidGlassStyle {
   final double endShade;
   final double dispersion;
 
+  /// The opaque color under a pane that reads content drawn alone, as
+  /// `LensContent`'s does: where [dispersion] reaches past that content, the
+  /// channels it left show this.
+  final Color ground;
+
   final double rimBlur;
   final double hairline;
   final double? hairlineSide;
@@ -365,34 +375,41 @@ class LiquidGlassStyle {
       rimAdded: rimAdded,
       endShade: endShade * amount,
       dispersion: dispersion * amount,
+      ground: ground,
       rimBlur: rimBlur * amount,
       hairline: hairline * amount,
       hairlineSide: hairlineSide == null ? null : hairlineSide! * amount,
     );
   }
 
-  LiquidGlassStyle copyWith({double? blur, double? hazeBlur}) =>
-      LiquidGlassStyle(
-        tint: tint,
-        contrast: contrast,
-        blur: blur ?? this.blur,
-        haze: haze,
-        hazeBlur: hazeBlur ?? this.hazeBlur,
-        refraction: refraction,
-        bevel: bevel,
-        saturation: saturation,
-        brightness: brightness,
-        rim: rim,
-        rimWidth: rimWidth,
-        rimTail: rimTail,
-        rimFocus: rimFocus,
-        rimAdded: rimAdded,
-        endShade: endShade,
-        dispersion: dispersion,
-        rimBlur: rimBlur,
-        hairline: hairline,
-        hairlineSide: hairlineSide,
-      );
+  LiquidGlassStyle copyWith({
+    double? blur,
+    double? hazeBlur,
+    double? refraction,
+    double? dispersion,
+    double? rimBlur,
+  }) => LiquidGlassStyle(
+    tint: tint,
+    contrast: contrast,
+    blur: blur ?? this.blur,
+    haze: haze,
+    hazeBlur: hazeBlur ?? this.hazeBlur,
+    refraction: refraction ?? this.refraction,
+    bevel: bevel,
+    saturation: saturation,
+    brightness: brightness,
+    rim: rim,
+    rimWidth: rimWidth,
+    rimTail: rimTail,
+    rimFocus: rimFocus,
+    rimAdded: rimAdded,
+    endShade: endShade,
+    dispersion: dispersion ?? this.dispersion,
+    ground: ground,
+    rimBlur: rimBlur ?? this.rimBlur,
+    hairline: hairline,
+    hairlineSide: hairlineSide,
+  );
 
   static LiquidGlassStyle lerp(
     LiquidGlassStyle a,
@@ -417,6 +434,7 @@ class LiquidGlassStyle {
       rimAdded: between(a.rimAdded, b.rimAdded),
       endShade: between(a.endShade, b.endShade),
       dispersion: between(a.dispersion, b.dispersion),
+      ground: Color.lerp(a.ground, b.ground, t)!,
       rimBlur: between(a.rimBlur, b.rimBlur),
       hairline: between(a.hairline, b.hairline),
       hairlineSide: between(a._hairlineSide, b._hairlineSide),
@@ -442,6 +460,7 @@ class LiquidGlassStyle {
       other.rimAdded == rimAdded &&
       other.endShade == endShade &&
       other.dispersion == dispersion &&
+      other.ground == ground &&
       other.rimBlur == rimBlur &&
       other.hairline == hairline &&
       other.hairlineSide == hairlineSide;
@@ -464,6 +483,7 @@ class LiquidGlassStyle {
     rimAdded,
     endShade,
     dispersion,
+    ground,
     rimBlur,
     hairline,
     hairlineSide,
@@ -740,6 +760,8 @@ class LiquidGlass extends StatelessWidget {
   /// Rounds each corner on its own in place of the pill.
   final BorderRadius? borderRadius;
 
+  /// Cast over the pane's layer, so that the pane does not read them, where
+  /// [style] refracts outward, as a lens's does, or the pane has a [hold].
   final List<BoxShadow> shadows;
 
   final bool pressed;
@@ -1126,6 +1148,7 @@ class LiquidGlassPane {
     Object? group,
   }) {
     final pane = _layer.layer ??= _LiquidGlassLayer();
+    final over = style.refraction < 0 || hold != null;
     assert(rim == null || shape is LiquidGlassCorners);
     switch (shape) {
       case LiquidGlassCorners(:final radius):
@@ -1136,7 +1159,7 @@ class LiquidGlassPane {
           bottomLeft: radius.bottomLeft.clamp(maximum: limit),
           bottomRight: radius.bottomRight.clamp(maximum: limit),
         );
-        if (hold == null && shadows.isNotEmpty) {
+        if (!over && shadows.isNotEmpty) {
           _paintShadows(context.canvas, rect, corners, shadows);
         }
         pane
@@ -1171,7 +1194,7 @@ class LiquidGlassPane {
       ..rim = rim
       ..group = group;
     context.addLayer(pane);
-    if (hold != null && shadows.isNotEmpty) {
+    if (over && shadows.isNotEmpty) {
       _paintShadows(context.canvas, rect, pane.corners, shadows);
     }
   }
@@ -1352,6 +1375,9 @@ class _LiquidGlassLayer extends Layer {
     style.hairline,
     style.dispersion,
     style.rimBlur,
+    style.ground.r,
+    style.ground.g,
+    style.ground.b,
     style.rimTail,
     style.rimFocus,
     style.rimAdded,

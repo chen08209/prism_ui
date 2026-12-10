@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../helpers/test_app.dart';
@@ -74,14 +75,43 @@ final _outsideLens = find.byWidgetPredicate(
   (widget) => widget.runtimeType.toString() == 'OutsideLens',
 );
 
+Color _thumbFill(WidgetTester tester) =>
+    (tester
+                .widget<DecoratedBox>(
+                  find.descendant(
+                    of: _thumb(),
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .decoration
+            as ShapeDecoration)
+        .color!;
+
+final _panes = find.descendant(
+  of: _control,
+  matching: find.byType(LiquidGlass),
+);
+
+Finder _lensPane() =>
+    find.descendant(of: _thumb(), matching: find.byType(LiquidGlass));
+
+final _bend = find.descendant(
+  of: find.byType(LensContent),
+  matching: find.byType(LiquidGlass),
+);
+
+final _lensLabelsPaint = find.byWidgetPredicate(
+  (widget) =>
+      widget is CustomPaint &&
+      widget.painter.runtimeType.toString() == '_LensLabels',
+);
+
+Color _lensInk(WidgetTester tester) =>
+    _lensLabelsOf(tester).first.text!.style!.color!;
+
 List<TextPainter> _lensLabelsOf(WidgetTester tester) {
-  final lensLabels = find.byWidgetPredicate(
-    (widget) =>
-        widget is CustomPaint &&
-        widget.painter.runtimeType.toString() == '_LensLabels',
-  );
-  return (tester.widget<CustomPaint>(lensLabels).painter! as dynamic).labels
-      as List<TextPainter>;
+  final painter = tester.widget<CustomPaint>(_lensLabelsPaint).painter!;
+  return (painter as dynamic).labels as List<TextPainter>;
 }
 
 void main() {
@@ -358,8 +388,182 @@ void main() {
     expect(changes, isEmpty);
   });
 
-  testWidgets('with Liquid Glass on the control stays solid, a raised track '
-      'under a primary lens with no shadow, held or not', (tester) async {
+  testWidgets('with Liquid Glass off the control stays solid, a raised track '
+      'under a primary thumb, held or not', (tester) async {
+    tester.view.physicalSize = const Size(400, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(onChanged: (_) {}, value: 0, width: 304));
+    await tester.pumpAndSettle();
+    final context = tester.element(_control);
+    final track = tester.widget<DecoratedBox>(
+      find.descendant(of: _control, matching: find.byType(DecoratedBox)).first,
+    );
+    expect(
+      (track.decoration as ShapeDecoration).color,
+      context.raisedSurfaceLevel.colorOf(context.colorScheme),
+    );
+
+    final gesture = await tester.startGesture(tester.getCenter(_thumb()));
+    await _frames(tester, 400);
+
+    expect(_panes, findsNothing);
+    expect(_thumbFill(tester), context.colorScheme.primary);
+    expect(_lensInk(tester), context.colorScheme.onPrimary);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  for (final quality in LiquidGlassQuality.values) {
+    testWidgets('on ${quality.name} glass a held thumb turns into a clear lens '
+        'with dark labels, and is solid again once let go', (tester) async {
+      tester.view.physicalSize = const Size(400, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(onChanged: (_) {}, value: 0, width: 304, glass: quality),
+      );
+      await tester.pumpAndSettle();
+      final colorScheme = tester.element(_control).colorScheme;
+      expect(_panes, findsNothing);
+      expect(_thumbFill(tester), colorScheme.primary);
+      expect(_lensInk(tester), colorScheme.onPrimary);
+
+      final gesture = await tester.startGesture(tester.getCenter(_thumb()));
+      await tester.pumpAndSettle();
+
+      final lens = tester.widget<LiquidGlass>(_lensPane());
+      expect(
+        lens.style,
+        LiquidGlassStyle.lens(colorScheme).copyWith(dispersion: 0),
+      );
+      expect(
+        _bend,
+        quality == LiquidGlassQuality.ultra ? findsOneWidget : findsNothing,
+      );
+      expect(_thumbFill(tester).a, 0);
+      expect(_lensInk(tester), colorScheme.onSurface);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_panes, findsNothing);
+      expect(_thumbFill(tester), colorScheme.primary);
+      expect(_lensInk(tester), colorScheme.onPrimary);
+    });
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets('on ultra glass a pane under the held lens bends the labels it '
+        'shows, ${direction.name}', (tester) async {
+      tester.view.physicalSize = const Size(400, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          onChanged: (_) {},
+          value: 0,
+          width: 304,
+          direction: direction,
+          glass: LiquidGlassQuality.ultra,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_bend, findsNothing);
+
+      final gesture = await tester.startGesture(tester.getCenter(_thumb()));
+      await tester.pumpAndSettle();
+      await gesture.moveBy(
+        Offset(direction == TextDirection.ltr ? 60 : -60, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<LiquidGlass>(_bend).style.refraction, isPositive);
+      expect(
+        tester.getRect(_bend),
+        rectMoreOrLessEquals(tester.getRect(_thumb()), epsilon: 0.01),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(LensContent),
+          matching: _lensLabelsPaint,
+        ),
+        findsOneWidget,
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_bend, findsNothing);
+    });
+  }
+
+  testWidgets('the lens casts its shadow around itself and none of it shows '
+      'through the glass', (tester) async {
+    tester.view.physicalSize = const Size(400, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    debugDisableShadows = false;
+    try {
+      await tester.pumpWidget(
+        TestApp(
+          liquidGlass: LiquidGlassQuality.ultra,
+          theme: ThemeData(colorScheme: const ColorScheme.light()),
+          themeMode: ThemeMode.light,
+          child: RepaintBoundary(
+            key: key,
+            child: ColoredBox(
+              color: const Color(0xFFFFFFFF),
+              child: Center(
+                child: SizedBox(
+                  width: 304,
+                  child: SegmentedControl<int>(
+                    segments: [
+                      for (final (index, label) in _labels.indexed)
+                        (index, label),
+                    ],
+                    value: 0,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final control = tester.getRect(_control);
+      final gesture = await tester.startGesture(tester.getCenter(_thumb()));
+      await _frames(tester, 600);
+      final lens = tester.getRect(_thumb());
+
+      final image =
+          (key.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+              .toImageSync();
+      await tester.runAsync(() async {
+        final bytes = (await image.toByteData())!;
+        int redAt(Offset point) => bytes.getUint8(
+          (point.dy.round() * image.width + point.dx.round()) * 4,
+        );
+        final underLabel = control.bottom - 5;
+        final through = redAt(Offset(lens.center.dx, underLabel));
+        final track = redAt(Offset(control.right - 54, underLabel));
+        expect((through - track).abs(), lessThanOrEqualTo(1));
+        final around = redAt(Offset(lens.center.dx, lens.bottom + 3));
+        expect(around, inInclusiveRange(236, 248));
+      });
+      image.dispose();
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    } finally {
+      debugDisableShadows = true;
+    }
+  });
+
+  testWidgets('a dragged lens let go is solid again while it still wobbles', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -372,56 +576,46 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final panes = find.descendant(
-      of: _control,
-      matching: find.byType(LiquidGlass),
-    );
-    final context = tester.element(_control);
-    expect(panes, findsNothing);
-    expect(
-      (tester
-                  .widget<DecoratedBox>(
-                    find.descendant(
-                      of: _thumb(),
-                      matching: find.byType(DecoratedBox),
-                    ),
-                  )
-                  .decoration
-              as ShapeDecoration)
-          .color,
-      context.colorScheme.primary,
-    );
-    final track = tester.widget<DecoratedBox>(
-      find.descendant(of: _control, matching: find.byType(DecoratedBox)).first,
-    );
-    expect(
-      (track.decoration as ShapeDecoration).color,
-      context.raisedSurfaceLevel.colorOf(context.colorScheme),
-    );
-    expect(tester.getSize(_control).height, 44);
-
     final gesture = await tester.startGesture(tester.getCenter(_thumb()));
-    await gesture.moveBy(const Offset(20, 0));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(panes, findsNothing);
-    expect(
-      (tester
-                  .widget<DecoratedBox>(
-                    find.descendant(
-                      of: _thumb(),
-                      matching: find.byType(DecoratedBox),
-                    ),
-                  )
-                  .decoration
-              as ShapeDecoration)
-          .shadows,
-      isNull,
-    );
+    await _frames(tester, 300);
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(const Offset(25, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await _frames(tester, 480);
 
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    expect(_panes, findsNothing);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a drag on ultra glass takes one snapshot a frame, for the lens '
+      'and the pane that bends its labels', (tester) async {
+    tester.view.physicalSize = const Size(400, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        onChanged: (_) {},
+        value: 0,
+        width: 304,
+        glass: LiquidGlassQuality.ultra,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(tester.getCenter(_thumb()));
+    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await gesture.moveBy(const Offset(20, 0));
+      LiquidGlassHost.debugLastCapture = null;
+      await tester.pump(const Duration(milliseconds: 16));
+      final capture = LiquidGlassHost.debugLastCapture!;
+      expect(capture.snapshots, 1);
+      expect(capture.panes, hasLength(2));
+    }
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(panes, findsNothing);
   });
 
   testWidgets('a screen reader reads the chosen segment as selected and '
@@ -569,56 +763,58 @@ void main() {
     expect(identical(_lensLabelsOf(tester), first), isFalse);
   });
 
-  testWidgets('moving the lens repaints the control and nothing outside it', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final counter = _Counter();
-    await tester.pumpWidget(
-      TestApp(
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Center(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: counter,
-                child: SizedBox(
-                  width: 304,
-                  child: SegmentedControl<int>(
-                    segments: [
-                      for (final (index, label) in _labels.indexed)
-                        (index, label),
-                    ],
-                    value: 0,
-                    onChanged: (_) {},
+  for (final glass in [null, LiquidGlassQuality.ultra]) {
+    testWidgets('moving the lens repaints the control and nothing outside it '
+        '(glass ${glass == null ? 'off' : 'on'})', (tester) async {
+      tester.view.physicalSize = const Size(400, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final counter = _Counter();
+      await tester.pumpWidget(
+        TestApp(
+          liquidGlass: glass,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: counter,
+                  child: SizedBox(
+                    width: 304,
+                    child: SegmentedControl<int>(
+                      segments: [
+                        for (final (index, label) in _labels.indexed)
+                          (index, label),
+                      ],
+                      value: 0,
+                      onChanged: (_) {},
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final painted = counter.paints;
-    final thumb = tester.getRect(_thumb());
+      );
+      await tester.pumpAndSettle();
+      final painted = counter.paints;
+      final thumb = tester.getRect(_thumb());
 
-    final gesture = await tester.startGesture(thumb.center);
-    await _frames(tester, 200);
-    for (var i = 0; i < 12; i++) {
-      await gesture.moveBy(const Offset(14, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await _frames(tester, 400);
-    final dragged = tester.getRect(_thumb()).center.dx;
-    await gesture.up();
-    await _frames(tester, 1400);
+      final gesture = await tester.startGesture(thumb.center);
+      await _frames(tester, 200);
+      for (var i = 0; i < 12; i++) {
+        await gesture.moveBy(const Offset(14, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await _frames(tester, 400);
+      final dragged = tester.getRect(_thumb()).center.dx;
+      await gesture.up();
+      await _frames(tester, 1400);
 
-    expect(dragged, greaterThan(thumb.center.dx + 100));
-    expect(counter.paints, painted);
-  });
+      expect(dragged, greaterThan(thumb.center.dx + 100));
+      expect(counter.paints, painted);
+    });
+  }
 
   testWidgets('a lens flicked to an end and back reaches no further past '
       'the control than the exported overhang', (tester) async {

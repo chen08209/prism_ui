@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:prism_ui/icons/glyphs.dart';
+import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -62,6 +64,126 @@ void main() {
       liquidGlassCornerCurves(const Size(40, 20), BorderRadius.zero),
       everyElement(0),
     );
+  });
+
+  for (final over in [false, true]) {
+    testWidgets('a pane that refracts ${over ? 'outward' : 'inward'} casts its '
+        'shadow ${over ? 'over' : 'under'} its own layer', (tester) async {
+      const colorScheme = ColorScheme.light();
+      final style = over
+          ? LiquidGlassStyle.lens(colorScheme)
+          : LiquidGlassStyle.regular(colorScheme);
+      expect(style.refraction, over ? isNegative : isPositive);
+      await tester.pumpWidget(
+        TestApp(
+          liquidGlass: LiquidGlassQuality.ultra,
+          child: Center(
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: 100,
+                height: 40,
+                child: LiquidGlass(
+                  style: style,
+                  shadows: const [BoxShadow(blurRadius: 4)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final pane = tester.layers.singleWhere(
+        (layer) => layer.runtimeType.toString() == '_LiquidGlassLayer',
+      );
+
+      expect(
+        over ? pane.nextSibling : pane.previousSibling,
+        isA<PictureLayer>(),
+      );
+      expect(over ? pane.previousSibling : pane.nextSibling, isNull);
+    });
+  }
+
+  testWidgets('the dock and the segmented control tell their content lens '
+      'the color under it', (tester) async {
+    await tester.pumpWidget(
+      TestApp(
+        liquidGlass: LiquidGlassQuality.ultra,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF2196F3),
+            brightness: Brightness.dark,
+          ),
+        ),
+        themeMode: ThemeMode.light,
+        child: Center(
+          child: SizedBox(
+            width: 304,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SegmentedControl<int>(
+                  segments: const [(0, 'One'), (1, 'Two')],
+                  value: 0,
+                  onChanged: (_) {},
+                ),
+                const SizedBox(height: 40),
+                SizedBox(
+                  height: 62,
+                  child: FloatingNavigationBar(
+                    destinations: const [
+                      NavigationDockDestination(
+                        glyph: Glyphs.close,
+                        label: 'One',
+                      ),
+                      NavigationDockDestination(
+                        glyph: Glyphs.arrowBack,
+                        label: 'Two',
+                      ),
+                    ],
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final (control, under) in <(Finder, Color Function(BuildContext))>[
+      (
+        find.byType(SegmentedControl<int>),
+        (context) => context.raisedSurfaceLevel.colorOf(context.colorScheme),
+      ),
+      (
+        find.byType(FloatingNavigationBar),
+        (context) => SurfaceLevel.floatingOf(
+          context.colorScheme,
+        ).colorOf(context.colorScheme),
+      ),
+    ]) {
+      final context = tester.element(control);
+      final color = under(context);
+      expect(color, isNot(context.colorScheme.surface));
+      final rect = tester.getRect(control);
+      final gesture = await tester.startGesture(
+        rect.centerLeft + Offset(rect.width / 4, 0),
+      );
+      await tester.pumpAndSettle();
+
+      final lens = tester.widget<LiquidGlass>(
+        find.descendant(
+          of: find.descendant(of: control, matching: find.byType(LensContent)),
+          matching: find.byType(LiquidGlass),
+        ),
+      );
+      expect(lens.style.ground, color);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('a pane of goo keeps to its pills', (tester) async {

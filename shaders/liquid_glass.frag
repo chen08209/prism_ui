@@ -53,6 +53,9 @@ uniform vec2 uGlowSpread;
 // dp the color channels part along the rim, and the frost sigma the rim adds
 // at its edge, easing off across the bevel.
 uniform vec3 uEdge;
+// Straight color of what lies under a pane that reads content drawn alone, as
+// LiquidGlassStyle.ground.
+uniform vec3 uGround;
 // The highlight's share in a faint tail kRimTail long, how far its fall
 // round rounded ends goes from the tab bar's to iOS 27 controls', and its
 // share added as light rather than screened; then the line at the sides.
@@ -455,15 +458,21 @@ void main() {
   if (!inner && uEdge.y > 0.0 && inset < kPartReach) {
     // iOS 27 parts red from blue along the normal's mirror image, across it
     // at the sides and along it at the corners. Along the top and bottom the
-    // parting narrows from the rim to what it holds around the ends. Over
-    // clear glass a channel shows past the others, so the cover is the widest
-    // of them.
+    // parting narrows from the rim to what it holds around the ends. At the
+    // edge of content drawn alone a channel reaches past the others, so the
+    // cover is the widest of them and each channel short of it shows the
+    // ground for the rest; left empty it would composite as black.
     vec2 part = normal.yx * 0.5 * uEdge.y
         * (0.6 + 0.4 * abs(normal.y) * max(1.0 - inset / kPartHold, 0.0))
         * (1.0 - smoothstep(kPartHold, kPartReach, inset));
     vec4 red = sampleFrosted(point + shift + part, frost);
     vec4 blue = sampleFrosted(point + shift - part, frost);
-    base = vec4(red.r, base.g, blue.b, max(base.a, max(red.a, blue.a)));
+    vec3 covers = vec3(red.a, base.a, blue.a);
+    float widest = max(base.a, max(red.a, blue.a));
+    base = vec4(
+      vec3(red.r, base.g, blue.b) + (widest - covers) * uGround,
+      widest
+    );
   }
   if (uHaze > 0.0) {
     base = mix(base, sampleHaze(point + shift), uHaze);

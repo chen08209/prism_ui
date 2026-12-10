@@ -66,42 +66,32 @@ void main() {
     );
   });
 
-  for (final over in [false, true]) {
-    testWidgets('a pane that refracts ${over ? 'outward' : 'inward'} casts its '
-        'shadow ${over ? 'over' : 'under'} its own layer', (tester) async {
-      const colorScheme = ColorScheme.light();
-      final style = over
-          ? LiquidGlassStyle.lens(colorScheme)
-          : LiquidGlassStyle.regular(colorScheme);
-      expect(style.refraction, over ? isNegative : isPositive);
-      await tester.pumpWidget(
-        TestApp(
-          liquidGlass: LiquidGlassQuality.ultra,
-          child: Center(
-            child: RepaintBoundary(
-              child: SizedBox(
-                width: 100,
-                height: 40,
-                child: LiquidGlass(
-                  style: style,
-                  shadows: const [BoxShadow(blurRadius: 4)],
-                ),
+  testWidgets('a pane casts its shadow over its own layer, so that it does not '
+      'read it', (tester) async {
+    await tester.pumpWidget(
+      TestApp(
+        liquidGlass: LiquidGlassQuality.ultra,
+        child: Center(
+          child: RepaintBoundary(
+            child: SizedBox(
+              width: 100,
+              height: 40,
+              child: LiquidGlass(
+                style: LiquidGlassStyle.banner(const ColorScheme.light()),
+                shadows: const [BoxShadow(blurRadius: 4)],
               ),
             ),
           ),
         ),
-      );
-      final pane = tester.layers.singleWhere(
-        (layer) => layer.runtimeType.toString() == '_LiquidGlassLayer',
-      );
+      ),
+    );
+    final pane = tester.layers.singleWhere(
+      (layer) => layer.runtimeType.toString() == '_LiquidGlassLayer',
+    );
 
-      expect(
-        over ? pane.nextSibling : pane.previousSibling,
-        isA<PictureLayer>(),
-      );
-      expect(over ? pane.previousSibling : pane.nextSibling, isNull);
-    });
-  }
+    expect(pane.nextSibling, isA<PictureLayer>());
+    expect(pane.previousSibling, isNull);
+  });
 
   testWidgets('the dock and the segmented control tell their content lens '
       'the color under it', (tester) async {

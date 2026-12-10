@@ -442,6 +442,11 @@ void main() {
         _bend,
         quality == LiquidGlassQuality.ultra ? findsOneWidget : findsNothing,
       );
+      // Where nothing bends, a LensContent would cut the labels a second time.
+      expect(
+        find.byType(LensContent),
+        quality == LiquidGlassQuality.ultra ? findsOneWidget : findsNothing,
+      );
       expect(_thumbFill(tester).a, 0);
       expect(_lensInk(tester), colorScheme.onSurface);
 
@@ -608,9 +613,9 @@ void main() {
     await tester.pump();
     for (var i = 0; i < 5; i++) {
       await gesture.moveBy(const Offset(20, 0));
-      LiquidGlassHost.debugLastCapture = null;
+      LiquidGlassDebug.lastCapture = null;
       await tester.pump(const Duration(milliseconds: 16));
-      final capture = LiquidGlassHost.debugLastCapture!;
+      final capture = LiquidGlassDebug.lastCapture!;
       expect(capture.snapshots, 1);
       expect(capture.panes, hasLength(2));
     }

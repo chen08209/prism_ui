@@ -51,7 +51,6 @@ const _gooPills = 6;
 final _noGoo = List<double>.unmodifiable(
   List<double>.filled(10 * _gooPills + 8, 0),
 );
-const _noInner = [0.0, 0.0, 0.0, 0.0];
 
 /// How much of iOS's glass the panes draw (.agents/architecture.md).
 enum LiquidGlassQuality { standard, ultra }
@@ -296,10 +295,7 @@ class LiquidGlassStyle {
     );
   }
 
-  factory LiquidGlassStyle.lensContent(
-    ColorScheme colorScheme, {
-    Color? ground,
-  }) {
+  factory LiquidGlassStyle.lensContent(ColorScheme colorScheme) {
     final dark = colorScheme.brightness == Brightness.dark;
     return LiquidGlassStyle(
       tint: Colors.transparent,
@@ -310,7 +306,6 @@ class LiquidGlassStyle {
       brightness: dark ? 1.33 : 1,
       rim: 0,
       dispersion: 3.6,
-      ground: ground ?? colorScheme.surface,
       rimBlur: 2.5,
     );
   }
@@ -358,24 +353,17 @@ class LiquidGlassStyle {
   /// Eases in from bare air, as glass materializes by bending, not fading.
   LiquidGlassStyle scale(double t) {
     final amount = t.clamp(0.0, 1.0);
-    return LiquidGlassStyle(
+    return copyWith(
       tint: tint.withValues(alpha: tint.a * amount),
       contrast: contrast * amount,
       blur: blur * amount,
       haze: haze * amount,
-      hazeBlur: hazeBlur,
       refraction: refraction * amount,
-      bevel: bevel,
       saturation: 1 + (saturation - 1) * amount,
       brightness: 1 + (brightness - 1) * amount,
       rim: rim * amount,
-      rimWidth: rimWidth,
-      rimTail: rimTail,
-      rimFocus: rimFocus,
-      rimAdded: rimAdded,
       endShade: endShade * amount,
       dispersion: dispersion * amount,
-      ground: ground,
       rimBlur: rimBlur * amount,
       hairline: hairline * amount,
       hairlineSide: hairlineSide == null ? null : hairlineSide! * amount,
@@ -383,32 +371,47 @@ class LiquidGlassStyle {
   }
 
   LiquidGlassStyle copyWith({
+    Color? tint,
+    double? contrast,
     double? blur,
+    double? haze,
     double? hazeBlur,
     double? refraction,
+    double? bevel,
+    double? saturation,
+    double? brightness,
+    double? rim,
+    double? rimWidth,
+    double? rimTail,
+    double? rimFocus,
+    double? rimAdded,
+    double? endShade,
     double? dispersion,
+    Color? ground,
     double? rimBlur,
+    double? hairline,
+    double? hairlineSide,
   }) => LiquidGlassStyle(
-    tint: tint,
-    contrast: contrast,
+    tint: tint ?? this.tint,
+    contrast: contrast ?? this.contrast,
     blur: blur ?? this.blur,
-    haze: haze,
+    haze: haze ?? this.haze,
     hazeBlur: hazeBlur ?? this.hazeBlur,
     refraction: refraction ?? this.refraction,
-    bevel: bevel,
-    saturation: saturation,
-    brightness: brightness,
-    rim: rim,
-    rimWidth: rimWidth,
-    rimTail: rimTail,
-    rimFocus: rimFocus,
-    rimAdded: rimAdded,
-    endShade: endShade,
+    bevel: bevel ?? this.bevel,
+    saturation: saturation ?? this.saturation,
+    brightness: brightness ?? this.brightness,
+    rim: rim ?? this.rim,
+    rimWidth: rimWidth ?? this.rimWidth,
+    rimTail: rimTail ?? this.rimTail,
+    rimFocus: rimFocus ?? this.rimFocus,
+    rimAdded: rimAdded ?? this.rimAdded,
+    endShade: endShade ?? this.endShade,
     dispersion: dispersion ?? this.dispersion,
-    ground: ground,
+    ground: ground ?? this.ground,
     rimBlur: rimBlur ?? this.rimBlur,
-    hairline: hairline,
-    hairlineSide: hairlineSide,
+    hairline: hairline ?? this.hairline,
+    hairlineSide: hairlineSide ?? this.hairlineSide,
   );
 
   static LiquidGlassStyle lerp(
@@ -496,23 +499,11 @@ class LiquidGlassStyle {
     if (haze == 0 && dispersion == 0) {
       return this;
     }
-    return LiquidGlassStyle(
-      tint: tint,
-      contrast: contrast,
+    return copyWith(
       blur: haze > 0 ? hazeBlur : blur,
-      refraction: refraction,
-      bevel: bevel,
-      saturation: saturation,
-      brightness: brightness,
-      rim: rim,
-      rimWidth: rimWidth,
-      rimTail: rimTail,
-      rimFocus: rimFocus,
-      rimAdded: rimAdded,
-      endShade: endShade,
-      rimBlur: rimBlur,
-      hairline: hairline,
-      hairlineSide: hairlineSide,
+      haze: 0,
+      hazeBlur: 0,
+      dispersion: 0,
     );
   }
 }
@@ -760,8 +751,7 @@ class LiquidGlass extends StatelessWidget {
   /// Rounds each corner on its own in place of the pill.
   final BorderRadius? borderRadius;
 
-  /// Cast over the pane's layer, so that the pane does not read them, where
-  /// [style] refracts outward, as a lens's does, or the pane has a [hold].
+  /// Cast over the pane's layer, so that the pane does not read them.
   final List<BoxShadow> shadows;
 
   final bool pressed;
@@ -1030,9 +1020,9 @@ class _RenderLiquidGlass extends RenderProxyBox {
         offset & size,
         shape: LiquidGlassCorners(
           _borderRadius ?? BorderRadius.circular(size.shortestSide / 2),
+          shadows: _shadows,
         ),
         style: _style,
-        shadows: _shadows,
         group: _group,
         hold: _hold?.shift(offset),
         steadyFrost: _steadyFrost,
@@ -1054,16 +1044,39 @@ class _RenderLiquidGlass extends RenderProxyBox {
 
 sealed class LiquidGlassShape {
   const LiquidGlassShape();
+
+  _PlacedShape _placed(Rect rect);
 }
 
-/// A rounded rectangle, no corner rounder than half the pane's short side.
+/// A rounded rectangle, no corner rounder than half the pane's short side. It
+/// casts [shadows] only outside itself.
 final class LiquidGlassCorners extends LiquidGlassShape {
-  const LiquidGlassCorners(this.radius);
+  const LiquidGlassCorners(this.radius, {this.shadows = const [], this.rim});
 
-  LiquidGlassCorners.circular(double radius)
-    : radius = BorderRadius.circular(radius);
+  LiquidGlassCorners.circular(
+    double radius, {
+    this.shadows = const [],
+    this.rim,
+  }) : radius = BorderRadius.circular(radius);
 
   final BorderRadius radius;
+  final List<BoxShadow> shadows;
+  final LiquidGlassRim? rim;
+
+  @override
+  _PlacedCorners _placed(Rect rect) {
+    final limit = Radius.circular(rect.shortestSide / 2);
+    return _PlacedCorners(
+      rect,
+      BorderRadius.only(
+        topLeft: radius.topLeft.clamp(maximum: limit),
+        topRight: radius.topRight.clamp(maximum: limit),
+        bottomLeft: radius.bottomLeft.clamp(maximum: limit),
+        bottomRight: radius.bottomRight.clamp(maximum: limit),
+      ),
+      rim,
+    );
+  }
 }
 
 /// `GooSurface`'s pills, outlined by [path], each blending into the one before.
@@ -1076,6 +1089,14 @@ final class LiquidGlassGoo extends LiquidGlassShape {
   final List<Rect> pills;
   final List<double> blends;
   final double? firstRadius;
+
+  @override
+  _PlacedShape _placed(Rect rect) => _PlacedGoo(path.shift(rect.topLeft), (
+    corners: BorderRadius.zero,
+    rim: null,
+    inscribed: _inscribed,
+    pills: _Floats(_uniforms),
+  ));
 
   /// The others only add to the first pill, which so lies as deep in the goo.
   (Rect, double)? get _inscribed {
@@ -1122,6 +1143,106 @@ final class LiquidGlassGoo extends LiquidGlassShape {
   }
 }
 
+/// What the shader reads of a pane's shape; [pills] stand in for [corners].
+typedef _Geometry = ({
+  BorderRadius corners,
+  LiquidGlassRim? rim,
+  (Rect, double)? inscribed,
+  _Floats? pills,
+});
+
+/// A [LiquidGlassShape] where its pane lies.
+sealed class _PlacedShape {
+  _Geometry get geometry;
+
+  void pushClip(ui.SceneBuilder builder);
+
+  void clip(Canvas canvas);
+
+  void draw(Canvas canvas, Paint paint);
+
+  /// Strokes [width] of the shape inward from its edge, under its clip.
+  void stroke(Canvas canvas, Paint paint, double width);
+}
+
+@immutable
+final class _PlacedCorners extends _PlacedShape {
+  _PlacedCorners(this.rect, this.corners, this.rim);
+
+  final Rect rect;
+  final BorderRadius corners;
+  final LiquidGlassRim? rim;
+
+  RSuperellipse get _outline => corners.toRSuperellipse(rect);
+
+  @override
+  late final _Geometry geometry = (
+    corners: corners,
+    rim: rim,
+    inscribed: (
+      Offset.zero & rect.size,
+      [
+        corners.topLeft.x,
+        corners.topRight.x,
+        corners.bottomRight.x,
+        corners.bottomLeft.x,
+      ].reduce(math.max),
+    ),
+    pills: null,
+  );
+
+  @override
+  void pushClip(ui.SceneBuilder builder) =>
+      builder.pushClipRSuperellipse(_outline);
+
+  @override
+  void clip(Canvas canvas) => canvas.clipRSuperellipse(_outline);
+
+  @override
+  void draw(Canvas canvas, Paint paint) =>
+      canvas.drawRSuperellipse(_outline, paint);
+
+  @override
+  void stroke(Canvas canvas, Paint paint, double width) =>
+      canvas.drawRSuperellipse(
+        _outline.deflate(width / 2),
+        paint..strokeWidth = width,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PlacedCorners &&
+      other.rect == rect &&
+      other.corners == corners &&
+      other.rim == rim;
+
+  @override
+  int get hashCode => Object.hash(rect, corners, rim);
+}
+
+final class _PlacedGoo extends _PlacedShape {
+  _PlacedGoo(this.path, this.geometry);
+
+  final Path path;
+
+  @override
+  final _Geometry geometry;
+
+  @override
+  void pushClip(ui.SceneBuilder builder) => builder.pushClipPath(path);
+
+  @override
+  void clip(Canvas canvas) => canvas.clipPath(path);
+
+  @override
+  void draw(Canvas canvas, Paint paint) => canvas.drawPath(path, paint);
+
+  // The clip keeps the inner half of a stroke twice as wide.
+  @override
+  void stroke(Canvas canvas, Paint paint, double width) =>
+      canvas.drawPath(path, paint..strokeWidth = width * 2);
+}
+
 /// A pane for a render object that shapes the glass itself, as a morph does.
 class LiquidGlassPane {
   LiquidGlassPane(this.onReady);
@@ -1139,63 +1260,29 @@ class LiquidGlassPane {
     Rect rect, {
     required LiquidGlassShape shape,
     required LiquidGlassStyle style,
-    List<BoxShadow> shadows = const [],
     LiquidGlassGlow glow = LiquidGlassGlow.none,
     Rect? hold,
     double? holdFrost,
     bool steadyFrost = false,
-    LiquidGlassRim? rim,
     Object? group,
   }) {
     final pane = _layer.layer ??= _LiquidGlassLayer();
-    final over = style.refraction < 0 || hold != null;
-    assert(rim == null || shape is LiquidGlassCorners);
-    switch (shape) {
-      case LiquidGlassCorners(:final radius):
-        final limit = Radius.circular(rect.shortestSide / 2);
-        final corners = BorderRadius.only(
-          topLeft: radius.topLeft.clamp(maximum: limit),
-          topRight: radius.topRight.clamp(maximum: limit),
-          bottomLeft: radius.bottomLeft.clamp(maximum: limit),
-          bottomRight: radius.bottomRight.clamp(maximum: limit),
-        );
-        if (!over && shadows.isNotEmpty) {
-          _paintShadows(context.canvas, rect, corners, shadows);
-        }
-        pane
-          ..corners = corners
-          ..outline = null
-          ..goo = _noGoo
-          ..inscribed = (
-            Offset.zero & rect.size,
-            [
-              corners.topLeft.x,
-              corners.topRight.x,
-              corners.bottomRight.x,
-              corners.bottomLeft.x,
-            ].reduce(math.max),
-          );
-      case final LiquidGlassGoo goo:
-        assert(shadows.isEmpty, 'A pane of goo casts none');
-        pane
-          ..corners = BorderRadius.zero
-          ..outline = goo.path.shift(rect.topLeft)
-          ..goo = goo._uniforms
-          ..inscribed = goo._inscribed;
-    }
+    final placed = shape._placed(rect);
     pane
       ..program = _GlassProgram.request(onReady)
       ..rect = rect
+      ..shape = placed
       ..style = style
       ..glow = glow
       ..hold = hold
       ..holdFrost = holdFrost
       ..steadyFrost = steadyFrost
-      ..rim = rim
       ..group = group;
     context.addLayer(pane);
-    if (over && shadows.isNotEmpty) {
-      _paintShadows(context.canvas, rect, pane.corners, shadows);
+    // Cast before the pane, a shadow lies in what it captures, and shows as
+    // noise through a lens.
+    if (shape case LiquidGlassCorners(:final shadows) when shadows.isNotEmpty) {
+      _paintShadows(context.canvas, rect, placed.geometry.corners, shadows);
     }
   }
 
@@ -1288,36 +1375,28 @@ abstract final class _GlassProgram {
 
 class _LiquidGlassLayer extends Layer {
   static int _skipped = 0;
-  static int _capturesHeld = 0;
 
   ui.FragmentProgram? program;
   Rect rect = Rect.zero;
-  BorderRadius corners = BorderRadius.zero;
-  Path? outline;
-  List<double> goo = _noGoo;
-  (Rect, double)? inscribed;
+  late _PlacedShape shape;
   LiquidGlassStyle style = const LiquidGlassStyle(tint: Colors.transparent);
   LiquidGlassGlow glow = LiquidGlassGlow.none;
   Rect? hold;
   double? holdFrost;
   bool steadyFrost = false;
-  LiquidGlassRim? rim;
   Object? group;
   _Placement? _held;
   _Placement? _heldHaze;
 
   ui.Picture? _frost;
-  (Rect, BorderRadius, Path?, LiquidGlassStyle, LiquidGlassRim?)? _frostKey;
+  (Rect, _PlacedShape, LiquidGlassStyle)? _frostKey;
 
   int _capturedPass = -1;
   ui.Picture? _captured;
   ui.FragmentShader? _captureShader;
-  Object? _lookKey;
+  _LookInput? _lookKey;
   List<double>? _lookCache;
-  List<double>? _lastLookGoo;
   Object? _captureInputKey;
-  List<double>? _lastInputGoo;
-  List<double>? _lastMapping;
 
   @override
   bool get alwaysNeedsAddToScene => true;
@@ -1344,18 +1423,228 @@ class _LiquidGlassLayer extends Layer {
     _addFrost(builder);
   }
 
-  /// The uniforms from the pane's shape on, after where it and its texture
-  /// lie.
-  List<double> _look(LiquidGlassStyle style) => [
-    rect.width,
-    rect.height,
-    style.bevel,
-    style.blur,
+  void _addFrost(ui.SceneBuilder builder) {
+    final key = (rect, shape, style);
+    if (_frost == null || key != _frostKey) {
+      _frost?.dispose();
+      _frost = _paintFrost();
+      _frostKey = key;
+    }
+    shape.pushClip(builder);
+    builder.addPicture(Offset.zero, _frost!);
+    builder.pop();
+  }
+
+  _LookInput _lookInput(LiquidGlassStyle style) => (
+    size: rect.size,
+    geometry: shape.geometry,
+    style: style,
+    glow: glow,
+    skipsRim: !kDebugMode || LiquidGlassDebug.skipRimOverride != false,
+  );
+
+  List<double> _cachedLook(_LookInput input) {
+    if (_lookCache != null && _lookKey == input) {
+      return _lookCache!;
+    }
+    assert(() {
+      LiquidGlassDebug.lookRecomputes++;
+      return true;
+    }());
+    _lookKey = input;
+    return _lookCache = _look(input);
+  }
+
+  /// Draws the pane from [atlas], where a host laid out what lies behind it,
+  /// until the next pass of the host; [mapping] places the pane's slot.
+  void _captureFrom(
+    int pass,
+    ui.Image atlas,
+    _Mapping mapping,
+    BlendMode blendMode,
+    LiquidGlassStyle style, {
+    ui.Image? contrastImage,
+    Offset? contrastUv,
+  }) {
+    _capturedPass = pass;
+    final program = this.program;
+    final look = _lookInput(style);
+    final inputKey = (
+      atlas,
+      rect.topLeft,
+      shape,
+      blendMode,
+      program,
+      look,
+      contrastImage,
+      contrastUv,
+      mapping,
+    );
+    if (_captured != null && _captureInputKey == inputKey) {
+      return;
+    }
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    if (program == null) {
+      _frostFrom(canvas, atlas, mapping, blendMode, style);
+    } else {
+      final uniforms = <double>[
+        ..._uniformsToShape(atlas, -rect.topLeft, mapping, rect.size, style),
+        ..._cachedLook(look),
+        contrastUv?.dx ?? 0,
+        contrastUv?.dy ?? 0,
+      ];
+      final shader = _captureShader ??= program.fragmentShader();
+      shader
+        ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
+        ..setImageSampler(
+          1,
+          contrastImage ?? atlas,
+          filterQuality: FilterQuality.none,
+        );
+      for (final (index, value) in uniforms.indexed) {
+        shader.setFloat(index, value);
+      }
+      final paint = Paint()
+        ..shader = shader
+        ..blendMode = blendMode;
+      shape.draw(canvas, paint);
+    }
+    _hold(recorder.endRecording());
+    _captureInputKey = inputKey;
+  }
+
+  /// Frosts the pane, without bending it, from the part of [atlas] behind it,
+  /// which holds its blur already.
+  void _frostFrom(
+    Canvas canvas,
+    ui.Image atlas,
+    _Mapping mapping,
+    BlendMode blendMode,
+    LiquidGlassStyle style,
+  ) {
+    canvas.save();
+    shape.clip(canvas);
+    final saturate = ColorFilter.matrix(
+      _optics(style.saturation, style.brightness),
+    );
+    void drawSlot(_Sample sample, Paint paint) => canvas.drawImageRect(
+      atlas,
+      Rect.fromLTWH(
+        -sample.origin.dx / sample.step.dx,
+        -sample.origin.dy / sample.step.dy,
+        rect.width / sample.step.dx,
+        rect.height / sample.step.dy,
+      ),
+      rect,
+      paint
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = saturate,
+    );
+    drawSlot(mapping.sample, Paint()..blendMode = blendMode);
+    if (mapping.haze case (:final sample, :final share) when share > 0) {
+      drawSlot(sample, Paint()..color = Color.fromRGBO(0, 0, 0, share));
+    }
+    if (mapping.veil.a > 0) {
+      canvas.drawPaint(Paint()..color = mapping.veil);
+    }
+    _drawFrost(canvas, overCapture: true);
+    canvas.restore();
+  }
+
+  /// Draws nothing until the next pass of the host, as nothing of the pane
+  /// shows.
+  void _captureNothing(int pass) {
+    _capturedPass = pass;
+    _dropCaptured();
+  }
+
+  // The shader samples the last atlas set on it until it is disposed.
+  void _dropCaptured() {
+    _hold(null);
+    _captureInputKey = null;
+    _captureShader?.dispose();
+    _captureShader = null;
+  }
+
+  void _hold(ui.Picture? captured) {
+    assert(() {
+      if ((captured == null) != (_captured == null)) {
+        LiquidGlassDebug.heldCaptures += captured == null ? -1 : 1;
+      }
+      return true;
+    }());
+    _captured?.dispose();
+    _captured = captured;
+  }
+
+  ui.Picture _paintFrost() {
+    final recorder = ui.PictureRecorder();
+    _drawFrost(Canvas(recorder));
+    return recorder.endRecording();
+  }
+
+  /// Thickens the tint to stand in for the frost, unless the pane lies
+  /// [overCapture], which holds the blur.
+  void _drawFrost(Canvas canvas, {bool overCapture = false}) {
+    final tint = style.tint;
+    final fill = Paint()
+      ..color = overCapture
+          ? tint
+          : tint.withValues(alpha: math.min(1, tint.a + 0.2));
+    final rim = style.rim;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: rim),
+          Colors.white.withValues(alpha: rim * 0.15),
+          Colors.white.withValues(alpha: rim * 0.5),
+        ],
+      ).createShader(rect);
+    final hairline = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.black.withValues(
+        alpha: (style.hairline + style._hairlineSide) / 2 * 0.3,
+      );
+    shape
+      ..draw(canvas, fill)
+      ..stroke(canvas, stroke, style.rimWidth)
+      ..stroke(canvas, hairline, _hairlineWidth);
+    final geometry = shape.geometry;
+    geometry.rim?._paintShine(canvas, rect, geometry.corners.topLeft.x);
+  }
+}
+
+/// All the uniforms after uShape are read from, and so their cache key.
+typedef _LookInput = ({
+  Size size,
+  _Geometry geometry,
+  LiquidGlassStyle style,
+  LiquidGlassGlow glow,
+  bool skipsRim,
+});
+
+List<double> _look(_LookInput input) {
+  final (:size, :geometry, :style, :glow, :skipsRim) = input;
+  final (:corners, :rim, :inscribed, :pills) = geometry;
+  final inner = !skipsRim || inscribed == null
+      ? Rect.zero
+      : liquidGlassInner(
+          inscribed.$1,
+          inscribed.$2,
+          size,
+          style,
+          shine: rim != null,
+        );
+  return [
     corners.topLeft.x,
     corners.topRight.x,
     corners.bottomRight.x,
     corners.bottomLeft.x,
-    ...liquidGlassCornerCurves(rect.size, corners),
+    ...liquidGlassCornerCurves(size, corners),
     style.refraction,
     style.saturation,
     style.brightness,
@@ -1382,273 +1671,29 @@ class _LiquidGlassLayer extends Layer {
     style.rimFocus,
     style.rimAdded,
     style._hairlineSide,
-    outline == null ? 0.0 : 1.0,
-    ...rim?._uniforms(rect.size, corners.topLeft.x) ?? _noShine,
-    ...goo,
-    ..._inner(style),
+    pills == null ? 0.0 : 1.0,
+    ...rim?._uniforms(size, corners.topLeft.x) ?? _noShine,
+    ...pills?.values ?? _noGoo,
+    inner.left,
+    inner.top,
+    inner.right,
+    inner.bottom,
   ];
+}
 
-  List<double> _inner(LiquidGlassStyle style) {
-    final inscribed = this.inscribed;
-    if (inscribed == null || LiquidGlassHost.debugSkipRimOverride == false) {
-      return _noInner;
-    }
-    final (bounds, radius) = inscribed;
-    final inner = liquidGlassInner(
-      bounds,
-      radius,
-      rect.size,
-      style,
-      shine: rim != null,
-    );
-    return [inner.left, inner.top, inner.right, inner.bottom];
-  }
+/// Uniforms that are equal where their values are.
+@immutable
+class _Floats {
+  const _Floats(this.values);
 
-  void _addFrost(ui.SceneBuilder builder) {
-    final key = (rect, corners, outline, style, rim);
-    if (_frost == null || key != _frostKey) {
-      _frost?.dispose();
-      _frost = _paintFrost();
-      _frostKey = key;
-    }
-    if (outline case final outline?) {
-      builder.pushClipPath(outline);
-    } else {
-      builder.pushClipRSuperellipse(corners.toRSuperellipse(rect));
-    }
-    builder.addPicture(Offset.zero, _frost!);
-    builder.pop();
-  }
+  final List<double> values;
 
-  Object _lookInput(LiquidGlassStyle style) => (
-    rect.size,
-    corners,
-    outline != null,
-    style,
-    glow,
-    rim,
-    inscribed,
-    LiquidGlassHost.debugSkipRimOverride,
-  );
+  @override
+  bool operator ==(Object other) =>
+      other is _Floats && listEquals(other.values, values);
 
-  List<double> _cachedLook(LiquidGlassStyle style, Object lookKey) {
-    if (_lookCache != null &&
-        _lookKey == lookKey &&
-        _lastLookGoo != null &&
-        (identical(_lastLookGoo, goo) || listEquals(_lastLookGoo, goo))) {
-      return _lookCache!;
-    }
-    assert(() {
-      LiquidGlassHost.debugLookRecomputes++;
-      return true;
-    }());
-    _lookKey = lookKey;
-    _lastLookGoo = goo;
-    return _lookCache = _look(style);
-  }
-
-  /// Draws the pane from [atlas], where a host laid out what lies behind it,
-  /// until the next pass of the host; [mapping] places the pane's slot.
-  void _captureFrom(
-    int pass,
-    ui.Image atlas,
-    List<double> mapping,
-    BlendMode blendMode,
-    LiquidGlassStyle style, {
-    ui.Image? contrastImage,
-    Offset? contrastUv,
-  }) {
-    _capturedPass = pass;
-    final program = this.program;
-    final lookKey = _lookInput(style);
-    final inputKey = (
-      atlas,
-      rect.topLeft,
-      outline,
-      blendMode,
-      program,
-      lookKey,
-      contrastImage,
-      contrastUv,
-    );
-    if (_captured != null &&
-        _captureInputKey == inputKey &&
-        _lastInputGoo != null &&
-        (identical(_lastInputGoo, goo) || listEquals(_lastInputGoo, goo)) &&
-        listEquals(_lastMapping, mapping)) {
-      return;
-    }
-    assert(() {
-      LiquidGlassHost.debugUniformBuilds++;
-      return true;
-    }());
-    final uniforms = <double>[
-      atlas.width.toDouble(),
-      atlas.height.toDouble(),
-      -rect.left,
-      -rect.top,
-      1,
-      1,
-      ...mapping,
-      ..._cachedLook(style, lookKey),
-      contrastUv?.dx ?? 0,
-      contrastUv?.dy ?? 0,
-    ];
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    if (program == null) {
-      _frostFrom(canvas, atlas, mapping, blendMode, style);
-    } else {
-      final shader = _captureShader ??= program.fragmentShader();
-      shader
-        ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
-        ..setImageSampler(
-          1,
-          contrastImage ?? atlas,
-          filterQuality: FilterQuality.none,
-        );
-      for (final (index, value) in uniforms.indexed) {
-        shader.setFloat(index, value);
-      }
-      final paint = Paint()
-        ..shader = shader
-        ..blendMode = blendMode;
-      if (outline case final outline?) {
-        canvas.drawPath(outline, paint);
-      } else {
-        canvas.drawRSuperellipse(corners.toRSuperellipse(rect), paint);
-      }
-    }
-    _hold(recorder.endRecording());
-    _captureInputKey = inputKey;
-    _lastInputGoo = goo;
-    _lastMapping = mapping;
-  }
-
-  /// Frosts the pane, without bending it, from the part of [atlas] behind it,
-  /// which holds its blur already.
-  void _frostFrom(
-    Canvas canvas,
-    ui.Image atlas,
-    List<double> mapping,
-    BlendMode blendMode,
-    LiquidGlassStyle style,
-  ) {
-    canvas.save();
-    if (outline case final outline?) {
-      canvas.clipPath(outline);
-    } else {
-      canvas.clipRSuperellipse(corners.toRSuperellipse(rect));
-    }
-    final saturate = ColorFilter.matrix(
-      _optics(style.saturation, style.brightness),
-    );
-    void drawSlot(int from, Paint paint) => canvas.drawImageRect(
-      atlas,
-      Rect.fromLTWH(
-        -mapping[from] / mapping[from + 2],
-        -mapping[from + 1] / mapping[from + 3],
-        rect.width / mapping[from + 2],
-        rect.height / mapping[from + 3],
-      ),
-      rect,
-      paint
-        ..filterQuality = FilterQuality.low
-        ..colorFilter = saturate,
-    );
-    drawSlot(0, Paint()..blendMode = blendMode);
-    final haze = mapping[_hazeShare];
-    if (haze > 0) {
-      drawSlot(_hazeSample, Paint()..color = Color.fromRGBO(0, 0, 0, haze));
-    }
-    final veil = Color.from(
-      alpha: mapping[_veilColor + 3],
-      red: mapping[_veilColor],
-      green: mapping[_veilColor + 1],
-      blue: mapping[_veilColor + 2],
-    );
-    if (veil.a > 0) {
-      canvas.drawPaint(Paint()..color = veil);
-    }
-    _drawFrost(canvas, overCapture: true);
-    canvas.restore();
-  }
-
-  /// Draws nothing until the next pass of the host, as nothing of the pane
-  /// shows.
-  void _captureNothing(int pass) {
-    _capturedPass = pass;
-    _dropCaptured();
-  }
-
-  // The shader samples the last atlas set on it until it is disposed.
-  void _dropCaptured() {
-    _hold(null);
-    _captureInputKey = null;
-    _lastInputGoo = null;
-    _lastMapping = null;
-    _captureShader?.dispose();
-    _captureShader = null;
-  }
-
-  void _hold(ui.Picture? captured) {
-    if ((captured == null) != (_captured == null)) {
-      _capturesHeld += captured == null ? -1 : 1;
-    }
-    _captured?.dispose();
-    _captured = captured;
-  }
-
-  ui.Picture _paintFrost() {
-    final recorder = ui.PictureRecorder();
-    _drawFrost(Canvas(recorder));
-    return recorder.endRecording();
-  }
-
-  /// Thickens the tint to stand in for the frost, unless the pane lies
-  /// [overCapture], which holds the blur.
-  void _drawFrost(Canvas canvas, {bool overCapture = false}) {
-    final tint = style.tint;
-    final fill = Paint()
-      ..color = overCapture
-          ? tint
-          : tint.withValues(alpha: math.min(1, tint.a + 0.2));
-    final rim = style.rim;
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = style.rimWidth
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: rim),
-          Colors.white.withValues(alpha: rim * 0.15),
-          Colors.white.withValues(alpha: rim * 0.5),
-        ],
-      ).createShader(rect);
-    final hairline = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = Colors.black.withValues(
-        alpha: (style.hairline + style._hairlineSide) / 2 * 0.3,
-      );
-    if (outline case final outline?) {
-      // The clip keeps the inner half of a stroke twice as wide.
-      canvas
-        ..drawPath(outline, fill)
-        ..drawPath(outline, stroke..strokeWidth = style.rimWidth * 2)
-        ..drawPath(outline, hairline..strokeWidth = _hairlineWidth * 2);
-    } else {
-      final shape = corners.toRSuperellipse(rect);
-      canvas
-        ..drawRSuperellipse(shape, fill)
-        ..drawRSuperellipse(shape.deflate(style.rimWidth / 2), stroke)
-        ..drawRSuperellipse(
-          shape.deflate(_hairlineWidth / 2),
-          hairline..strokeWidth = _hairlineWidth,
-        );
-      this.rim?._paintShine(canvas, rect, corners.topLeft.x);
-    }
-  }
+  @override
+  int get hashCode => Object.hashAll(values);
 }
 
 /// Where the shader skips the rim of a pane; nowhere in a lens or a shaded end.

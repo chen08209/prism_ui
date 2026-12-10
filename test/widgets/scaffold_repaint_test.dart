@@ -295,8 +295,8 @@ void main() {
   testWidgets(
     'glass foot updates its backdrop capture when body repaints without repainting foot',
     (tester) async {
-      LiquidGlassHost.debugLastCapture = null;
-      addTearDown(() => LiquidGlassHost.debugLastCapture = null);
+      LiquidGlassDebug.lastCapture = null;
+      addTearDown(() => LiquidGlassDebug.lastCapture = null);
       const red = Color(0xFFFF0000);
       const green = Color(0xFF00FF00);
       final bodyColor = ValueNotifier(red);
@@ -334,7 +334,7 @@ void main() {
         ),
       );
 
-      final firstPane = LiquidGlassHost.debugLastCapture!.panes.single;
+      final firstPane = LiquidGlassDebug.lastCapture!.panes.single;
       expect(await _behind(tester, firstPane, firstPane.pane.center), red);
 
       footPaints = 0;
@@ -342,7 +342,7 @@ void main() {
       await tester.pump();
 
       expect(footPaints, 0);
-      final nextCapture = LiquidGlassHost.debugLastCapture!;
+      final nextCapture = LiquidGlassDebug.lastCapture!;
       expect(nextCapture.snapshots, 1);
       final nextPane = nextCapture.panes.single;
       expect(await _behind(tester, nextPane, nextPane.pane.center), green);

@@ -9,6 +9,7 @@ import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/lens_content.dart';
 import 'package:prism_ui/liquid_glass.dart';
+import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/segmented_control_boxes.dart';
 import 'package:prism_ui/shape.dart';
@@ -21,16 +22,14 @@ import 'package:prism_ui/typography.dart';
 /// a 4 inset and 15 pt labels, where iOS is 32, 2 and 13. Every length iOS
 /// measured under a finger is carried over by the ratio of the thumbs, 36 to
 /// 28.
-const double _height = 44;
 const double _inset = 4;
-const double _thumbHeight = _height - 2 * _inset;
+const double _thumbHeight = viewSwitcherHeight - 2 * _inset;
 const double _ratio = _thumbHeight / 28;
 
 const double _liftX = 12 * _ratio;
 const double _liftY = 8 * _ratio;
 const double _shadowBlur = 3 * _ratio;
 const double _shadowOffset = 7 * _ratio;
-const double _unseenLift = 1 / 255;
 
 /// How far the lens's center may go past the end segments' centers.
 const double _reach = 12;
@@ -104,7 +103,6 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   bool _instant = false;
   bool _rtl = false;
   bool _glass = false;
-  bool _warps = false;
   bool _dragging = false;
   double _grab = 0;
   double _finger = 0;
@@ -254,8 +252,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
       (_stretch - 1).abs() < 0.003 &&
       _vstretch.abs() < 0.03;
 
-  double get _glassLift =>
-      _glass && _lift > _unseenLift ? math.min(_lift, 1) : 0;
+  double get _glassLift => _glass ? LensGlass.seen(_lift) : 0;
 
   Rect get _lens {
     final stretch = _stretch.clamp(0.7, 1.6);
@@ -264,7 +261,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     final height =
         (_thumbHeight + 2 * _liftY * lift) / math.pow(stretch, _stretchArea);
     return Rect.fromCenter(
-      center: Offset(_x, _height / 2),
+      center: Offset(_x, viewSwitcherHeight / 2),
       width: width,
       height: height,
     );
@@ -326,9 +323,6 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     final colorScheme = context.colorScheme;
     _instant = MediaQuery.disableAnimationsOf(context);
     _glass = LiquidGlassScope.of(context);
-    _warps =
-        _glass &&
-        LiquidGlassScope.qualityOf(context) == LiquidGlassQuality.ultra;
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final segments = widget.segments;
@@ -344,7 +338,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
     );
 
     return ControlBox(
-      height: _height,
+      height: viewSwitcherHeight,
       child: RepaintBoundary(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -464,30 +458,24 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>>
   }
 
   Widget _bent(Widget labels) {
-    if (!_warps) {
+    // The labels' painter cuts them to the lens already, and a second cut
+    // shows at its edge under Skia.
+    if (!_glass || !LensContent.bendsIn(context)) {
       return labels;
     }
     return AnimatedBuilder(
       animation: _frame,
-      builder: (context, labels) {
-        final lift = _glassLift;
-        return LensContent(
-          rect: _lens,
-          textDirection: TextDirection.ltr,
-          // The dock's bend smears a line of text into a blot at this size.
-          warp: lift == 0
-              ? null
-              : LiquidGlassStyle.lensContent(
-                      context.colorScheme,
-                      ground: context.raisedSurfaceLevel.colorOf(
-                        context.colorScheme,
-                      ),
-                    )
-                    .copyWith(refraction: 8, dispersion: 1.5, rimBlur: 1)
-                    .scale(lift),
-          child: labels!,
-        );
-      },
+      builder: (context, labels) => LensContent(
+        rect: _lens,
+        textDirection: TextDirection.ltr,
+        lift: _glassLift,
+        // The dock's bend smears a line of text into a blot at this size.
+        style: LiquidGlassStyle.lensContent(
+          context.colorScheme,
+        ).copyWith(refraction: 8, dispersion: 1.5, rimBlur: 1),
+        ground: _trackColor(context),
+        child: labels!,
+      ),
       child: labels,
     );
   }
@@ -642,6 +630,9 @@ class _LensLabels extends CustomPainter {
       oldDelegate.rtl != rtl;
 }
 
+Color _trackColor(BuildContext context) =>
+    context.raisedSurfaceLevel.colorOf(context.colorScheme);
+
 class _Track extends StatelessWidget {
   const _Track();
 
@@ -649,7 +640,7 @@ class _Track extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        color: _trackColor(context),
         shape: AppShape.full,
       ),
     );
@@ -664,32 +655,18 @@ class _Thumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final fill = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colorScheme.primary.withValues(alpha: 1 - glassLift),
-        shape: AppShape.full,
-      ),
-    );
-    if (glassLift == 0) {
-      return IgnorePointer(child: fill);
-    }
     return IgnorePointer(
-      child: LiquidGlass(
+      child: LensGlass(
+        lift: glassLift,
+        fill: colorScheme.primary,
         // The lens's parting of colors shows as blotches where the track's
         // edges bend around its corners.
-        style: LiquidGlassStyle.lens(
-          colorScheme,
-        ).copyWith(dispersion: 0).scale(glassLift),
-        // The pane casts it only outside itself; a decoration's fills the
-        // whole shape and shows through the clear lens as a grey smudge.
-        shadows: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: 0.06 * glassLift),
-            blurRadius: _shadowBlur,
-            offset: const Offset(0, _shadowOffset),
-          ),
-        ],
-        child: fill,
+        dispersion: 0,
+        shadow: BoxShadow(
+          color: colorScheme.shadow.withValues(alpha: 0.06),
+          blurRadius: _shadowBlur,
+          offset: const Offset(0, _shadowOffset),
+        ),
       ),
     );
   }

@@ -11,7 +11,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     var value = 0;
-    Widget build(TonalButtonSize? size) => TestApp(
+    Widget build(TonalButtonSize size) => TestApp(
       child: Center(
         child: StatefulBuilder(
           builder: (context, setState) => SizedSegmentedControl<int>(
@@ -63,9 +63,6 @@ void main() {
         tester.getSize(find.text(label)).width.ceil() + 28,
       );
     }
-
-    await tester.pumpWidget(build(null));
-    expect(tester.getRect(find.byType(SizedSegmentedControl<int>)).width, 800);
   });
 
   testWidgets('a sized control given less than its labels take shares '
@@ -181,18 +178,6 @@ void main() {
     expect(
       DefaultTextStyle.of(tester.element(find.text('Failed'))).style.color,
       colorScheme.onPrimary,
-    );
-  });
-
-  test('only a sized control stretches', () {
-    expect(
-      () => SizedSegmentedControl<int>(
-        segments: const [(0, 'A')],
-        value: 0,
-        onChanged: (_) {},
-        stretches: true,
-      ),
-      throwsAssertionError,
     );
   });
 

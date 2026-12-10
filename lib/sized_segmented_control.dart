@@ -3,7 +3,6 @@ import 'package:prism_ui/button.dart';
 import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/measure.dart';
-import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
@@ -19,12 +18,11 @@ class SizedSegmentedControl<T> extends StatelessWidget {
     required this.segments,
     required this.value,
     required this.onChanged,
-    this.size,
+    required this.size,
     this.stretches = false,
-  }) : assert(!stretches || size != null, 'only a sized control stretches');
+  });
 
-  static const double _inset = 4;
-  static const double _sizedInset = 2;
+  static const double _inset = 2;
   static int _labelInsetOf(TonalButtonSize size) =>
       size == TonalButtonSize.compact ? 10 : 14;
 
@@ -33,10 +31,9 @@ class SizedSegmentedControl<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   /// Stands as tall as this button size, each segment as wide as its label.
-  final TonalButtonSize? size;
+  final TonalButtonSize size;
 
-  /// Shares the width it is given equally among the segments at [size]'s
-  /// height, where a sized control fits each segment to its label.
+  /// Shares the width it is given equally among the segments instead.
   final bool stretches;
 
   @override
@@ -44,18 +41,14 @@ class SizedSegmentedControl<T> extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final count = segments.length;
     final index = segments.indexWhere((segment) => segment.$1 == value);
-    final size = this.size;
     final labelStyle = size == TonalButtonSize.compact
         ? AppTextStyle.footnote
         : AppTextStyle.subheadline;
-    TextStyle styleOf({required bool emphasized}) {
-      final style = labelStyle.of(context, emphasized: emphasized);
-      return size == null ? style : style.toTabular;
-    }
+    TextStyle styleOf({required bool emphasized}) =>
+        labelStyle.of(context, emphasized: emphasized).toTabular;
 
-    final inset = size == null ? _inset : _sizedInset;
     List<int>? widths;
-    if (size != null && !stretches) {
+    if (!stretches) {
       final measure = MeasureScope.of(context);
       final style = styleOf(emphasized: true);
       widths = [
@@ -94,9 +87,9 @@ class SizedSegmentedControl<T> extends StatelessWidget {
     final shares = widths ?? List.filled(count, 1);
     final whole = shares.fold(0, (sum, share) => sum + share);
     return Container(
-      width: widths == null ? null : whole + 2 * inset,
-      height: size?.button ?? viewSwitcherHeight,
-      padding: EdgeInsets.all(inset),
+      width: widths == null ? null : whole + 2 * _inset,
+      height: size.button,
+      padding: const EdgeInsets.all(_inset),
       decoration: ShapeDecoration(
         color: context.raisedSurfaceLevel.colorOf(colorScheme),
         shape: AppShape.full,

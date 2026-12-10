@@ -4,8 +4,9 @@
 
 precision highp float;
 
-// The texture's size; the order of the rest is the order in which
-// _LiquidGlassLayer in lib/liquid_glass.dart writes them.
+// The texture's size. The floats are written in the order declared here:
+// through uShape by _uniformsToShape in lib/liquid_glass_capture.dart, then by
+// _look and _captureFrom in lib/liquid_glass.dart.
 uniform vec2 uSize;
 // Glass coordinates, in dp from its top left, of FlutterFragCoord: an origin,
 // then a scale per unit.

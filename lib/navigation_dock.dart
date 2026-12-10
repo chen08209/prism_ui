@@ -1522,8 +1522,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       (height, label) => math.max(height, label.height),
     );
     final glass = LiquidGlassScope.of(context);
-    final ultra =
-        LiquidGlassScope.qualityOf(context) == LiquidGlassQuality.ultra;
     final bar = _DockSurface(
       glass: glass,
       style: LiquidGlassStyle.pill(colorScheme),
@@ -1647,14 +1645,13 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                   builder: (context, child) => LensContent(
                                     rect: lensRect(),
                                     textDirection: Directionality.of(context),
-                                    warp: ultra
-                                        ? LiquidGlassStyle.lensContent(
-                                            context.colorScheme,
-                                            ground: SurfaceLevel.floatingOf(
-                                              context.colorScheme,
-                                            ).colorOf(context.colorScheme),
-                                          ).scale(_lift.value)
-                                        : null,
+                                    lift: _lift.value,
+                                    style: LiquidGlassStyle.lensContent(
+                                      context.colorScheme,
+                                    ),
+                                    ground: SurfaceLevel.floatingOf(
+                                      context.colorScheme,
+                                    ).colorOf(context.colorScheme),
                                     child: child!,
                                   ),
                                   child: items(_LensPart.inside),
@@ -1771,10 +1768,8 @@ class _GlassLens extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (lift <= 0) {
-      return const SizedBox.shrink();
-    }
     final colorScheme = context.colorScheme;
+    final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
     return Positioned.directional(
       textDirection: Directionality.of(context),
       start: rect.left,
@@ -1782,26 +1777,17 @@ class _GlassLens extends StatelessWidget {
       width: rect.width,
       height: rect.height,
       child: IgnorePointer(
-        child: LiquidGlass(
-          style: LiquidGlassStyle.lens(colorScheme).scale(lift),
-          shadows: _lensShadows(colorScheme, lift),
+        child: LensGlass(
+          lift: lift,
+          shadow: BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.055 * strength),
+            blurRadius: 5,
+            offset: const Offset(0, 8),
+          ),
         ),
       ),
     );
   }
-}
-
-List<BoxShadow> _lensShadows(ColorScheme colorScheme, double lift) {
-  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
-  return [
-    BoxShadow(
-      color: colorScheme.shadow.withValues(
-        alpha: 0.055 * strength * lift.clamp(0.0, 1.0),
-      ),
-      blurRadius: 5,
-      offset: const Offset(0, 8),
-    ),
-  ];
 }
 
 enum _LensPart { both, outside, inside }
@@ -1859,18 +1845,6 @@ class _FloatingBarItemState extends State<_FloatingBarItem> {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final color = colorScheme.onSurfaceVariant;
-    var tint = colorScheme.primary;
-    if (widget.part == _LensPart.inside &&
-        LiquidGlassScope.qualityOf(context) == LiquidGlassQuality.standard) {
-      // Without a pane of its own the copy takes the light that one adds.
-      final brightness = LiquidGlassStyle.lensContent(colorScheme).brightness;
-      tint = Color.from(
-        alpha: tint.a,
-        red: math.min(tint.r * brightness, 1),
-        green: math.min(tint.g * brightness, 1),
-        blue: math.min(tint.b * brightness, 1),
-      );
-    }
     final content = _LensTint(
       part: widget.part,
       lens: widget.lens,
@@ -1879,7 +1853,7 @@ class _FloatingBarItemState extends State<_FloatingBarItem> {
       lift: widget.lift,
       parallax: widget.parallax,
       index: widget.index,
-      color: tint,
+      color: LensContent.lit(context, colorScheme.primary),
       textDirection: Directionality.of(context),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(

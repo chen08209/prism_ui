@@ -235,6 +235,9 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     if (!owner.mounted) {
       return;
     }
+    // Taken even if no menu comes up, or it would hold back a later one.
+    final follows = _reselected[owner] ?? false;
+    _reselected[owner] = null;
     final items = _menuItems();
     final navigator = Navigator.maybeOf(owner);
     final navigatorBox = navigator?.context.findRenderObject();
@@ -243,24 +246,24 @@ class _TextSelectionMenuState extends State<TextSelectionMenu> {
     }
     final route = _route = isDesktopPlatform
         ? _popupRoute(navigatorBox, items)
-        : _editMenuRoute(navigatorBox, items);
+        : _editMenuRoute(navigatorBox, items, follows: follows);
     unawaited(navigator.push(route).whenComplete(() => _handlePopped(route)));
   }
 
   PopupRoute<void> _editMenuRoute(
     RenderBox navigatorBox,
-    List<PopupMenuItem> items,
-  ) {
+    List<PopupMenuItem> items, {
+    required bool follows,
+  }) {
     final selection = _selection = ValueNotifier(_anchorRect() ?? Rect.zero);
     final shown = _items = ValueNotifier(items);
     final route = EditMenuRoute(
       barrierLabel: UiLocalizations.of(widget.owner).close,
       elevated: ElevatedSurfaceTheme.isIn(widget.owner),
-      follows: _reselected[widget.owner] ?? false,
+      follows: follows,
       items: shown,
       selection: selection,
     );
-    _reselected[widget.owner] = null;
     unawaited(
       route.completed.whenComplete(() {
         selection.dispose();

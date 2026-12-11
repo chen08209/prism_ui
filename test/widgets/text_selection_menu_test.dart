@@ -431,6 +431,127 @@ void main() {
     expect(_menuScale(tester), closeTo(1, 0.001));
   }, variant: _mobile);
 
+  testWidgets('a menu still waiting to open takes no tap', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    var picked = 0;
+    final items = ValueNotifier([
+      PopupMenuItem(label: 'Paste', onPressed: () => picked++),
+    ]);
+    final selection = ValueNotifier(const Rect.fromLTWH(180, 200, 40, 20));
+    addTearDown(items.dispose);
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      HostApp(navigatorKey: navigator, home: const SizedBox.expand()),
+    );
+    unawaited(
+      navigator.currentState!.push(
+        EditMenuRoute(
+          barrierLabel: 'close',
+          items: items,
+          selection: selection,
+          follows: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tapAt(tester.getCenter(find.text('Paste')));
+    await tester.pumpAndSettle();
+
+    expect(picked, 0);
+  });
+
+  testWidgets('the light sits on a held item right to left', (tester) async {
+    tester.view.physicalSize = const Size(280, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    final items = ValueNotifier([
+      for (final label in ['Copy', 'Paste', 'Select all'])
+        PopupMenuItem(label: label, onPressed: () {}),
+    ]);
+    final selection = ValueNotifier(const Rect.fromLTWH(120, 200, 40, 20));
+    addTearDown(items.dispose);
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      HostApp(
+        navigatorKey: navigator,
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: LiquidGlassScope(
+            enabled: true,
+            quality: LiquidGlassQuality.standard,
+            child: child!,
+          ),
+        ),
+        home: const SizedBox.expand(),
+      ),
+    );
+    unawaited(
+      navigator.currentState!.push(
+        EditMenuRoute(
+          barrierLabel: 'close',
+          items: items,
+          selection: selection,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byGlyph(Glyphs.chevronForward), findsOneWidget);
+    final pane = tester.getRect(find.byType(LiquidGlass));
+    final held = tester.getCenter(find.text('Paste'));
+
+    final press = await tester.startGesture(held);
+    await tester.pump(kPressTimeout);
+    await tester.pumpAndSettle();
+
+    final glow = tester.widget<LiquidGlass>(find.byType(LiquidGlass)).glow!;
+    expect(glow.center.dx, closeTo(held.dx - pane.left, 0.5));
+    await press.cancel();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a select all that leaves no menu delays no later one', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'secret');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      TestApp(
+        child: HostScaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: TextField(controller: controller, obscureText: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    final field = tester.state<EditableTextState>(find.byType(EditableText));
+    Future<void> showAtCaret() async {
+      field.hideToolbar();
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pump();
+      field.showToolbar();
+      await tester.pumpAndSettle();
+    }
+
+    await showAtCaret();
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select all'), findsNothing);
+
+    await showAtCaret();
+
+    final route = ModalRoute.of(tester.element(find.text('Select all')))!;
+    expect((route as EditMenuRoute).follows, isFalse);
+  }, variant: _mobile);
+
   testWidgets('a held item hides the dividers beside it', (tester) async {
     await _pumpField(tester);
     await _doubleTap(tester, find.byType(TextField));

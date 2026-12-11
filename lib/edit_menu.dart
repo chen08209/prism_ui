@@ -154,8 +154,6 @@ class _EditMenuState extends State<_EditMenu>
   int? _held;
   var _heldAt = Offset.zero;
 
-  // Stable, as a builder listening anew during the close would reach
-  // notifiers their owner has already disposed.
   late final _menuChanged = Listenable.merge([
     widget.route.selection,
     widget.route.items,
@@ -237,10 +235,10 @@ class _EditMenuState extends State<_EditMenu>
     TextStyle style,
     List<double> widths,
     int count,
+    double barWidth,
   ) {
     final colorScheme = context.colorScheme;
     final items = widget.route.items.value;
-    final barWidth = widths.take(count).fold(2 * _barInset, (a, b) => a + b);
     Offset centerOf(int i) {
       final fromStart =
           widths.take(i).fold(_barInset, (a, b) => a + b) + widths[i] / 2;
@@ -481,7 +479,7 @@ class _EditMenuState extends State<_EditMenu>
       area.right - cardWidth,
     );
     final cardTop = _clampTo(barTop, area.top, area.bottom - cardHeight);
-    final bar = _buildBar(context, style, widths, count);
+    final bar = _buildBar(context, style, widths, count, barWidth);
     final barRect = Rect.fromLTWH(barLeft, barTop, barWidth, _barHeight);
     final sweep =
         (fits
@@ -509,51 +507,57 @@ class _EditMenuState extends State<_EditMenu>
               top: top,
               width: width,
               height: height,
-              child: Transform.scale(
-                scale: scale,
-                alignment: below ? Alignment.topCenter : Alignment.bottomCenter,
-                child: LiquidGlassFade(
-                  opacity: _opened,
-                  child: ElasticPress(
-                    enabled: unfolded == 0,
-                    pullPastEdges: true,
-                    maxGrowth: _pressGrowth,
-                    maxPull: _pressPull,
-                    child: _buildPane(
-                      context,
-                      _lerp(_barHeight / 2, _cardCorner, unfolded),
-                      Rect.fromPoints(
-                        origin + (sweep.topLeft - origin) / scale,
-                        origin + (sweep.bottomRight - origin) / scale,
-                      ).shift(Offset(-left, -top)),
-                      Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (unfolded < 1)
-                            Opacity(
-                              opacity: (1 - unfolded).clamp(0.0, 1.0),
-                              child: OverflowBox(
-                                alignment: AlignmentDirectional.topStart,
-                                minWidth: barWidth,
-                                maxWidth: barWidth,
-                                minHeight: _barHeight,
-                                maxHeight: _barHeight,
-                                child: bar,
+              // Nothing shows yet while a menu waits to follow another.
+              child: IgnorePointer(
+                ignoring: opened == 0,
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: below
+                      ? Alignment.topCenter
+                      : Alignment.bottomCenter,
+                  child: LiquidGlassFade(
+                    opacity: _opened,
+                    child: ElasticPress(
+                      enabled: unfolded == 0,
+                      pullPastEdges: true,
+                      maxGrowth: _pressGrowth,
+                      maxPull: _pressPull,
+                      child: _buildPane(
+                        context,
+                        _lerp(_barHeight / 2, _cardCorner, unfolded),
+                        Rect.fromPoints(
+                          origin + (sweep.topLeft - origin) / scale,
+                          origin + (sweep.bottomRight - origin) / scale,
+                        ).shift(Offset(-left, -top)),
+                        Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (unfolded < 1)
+                              Opacity(
+                                opacity: (1 - unfolded).clamp(0.0, 1.0),
+                                child: OverflowBox(
+                                  alignment: AlignmentDirectional.topStart,
+                                  minWidth: barWidth,
+                                  maxWidth: barWidth,
+                                  minHeight: _barHeight,
+                                  maxHeight: _barHeight,
+                                  child: bar,
+                                ),
                               ),
-                            ),
-                          if (unfolded > 0)
-                            Opacity(
-                              opacity: unfolded.clamp(0.0, 1.0),
-                              child: OverflowBox(
-                                alignment: AlignmentDirectional.topStart,
-                                minWidth: cardWidth,
-                                maxWidth: cardWidth,
-                                minHeight: cardHeight,
-                                maxHeight: cardHeight,
-                                child: _buildCard(context),
+                            if (unfolded > 0)
+                              Opacity(
+                                opacity: unfolded.clamp(0.0, 1.0),
+                                child: OverflowBox(
+                                  alignment: AlignmentDirectional.topStart,
+                                  minWidth: cardWidth,
+                                  maxWidth: cardWidth,
+                                  minHeight: cardHeight,
+                                  maxHeight: cardHeight,
+                                  child: _buildCard(context),
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

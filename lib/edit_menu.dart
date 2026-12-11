@@ -36,13 +36,27 @@ const _cardRowHeight = 42.0;
 const _cardInset = 8.0;
 const _cardRowPadding = 12.0;
 const _cardCorner = AppCorner.md + _cardInset;
+const _pressGrowth = 16.0;
 const _pressPull = 1.0;
-// Covers the 16 dp ElasticPress swells the bar by, its overshoot and its pull.
-const _holdMargin = 12.0;
+// Half the swell on each side, as much again for its overshoot, and the pull.
+const _holdMargin = _pressGrowth + _pressPull;
+const _heldLight = 0.065;
+const _heldLightWash = 0.8;
+const _lightIn = Duration(milliseconds: 120);
+const _lightOut = Duration(milliseconds: 360);
+const _openDuration = Duration(milliseconds: 405);
+// From when one menu starts closing to when the next starts opening.
+const _followDelay = Duration(milliseconds: 250);
 
 final _openCurve = SpringCurve(
   const SpringDescription(mass: 1, stiffness: 522.9, damping: 38.87),
   seconds: 0.405,
+);
+
+final _followCurve = Interval(
+  _followDelay.inMilliseconds / (_followDelay + _openDuration).inMilliseconds,
+  1,
+  curve: _openCurve,
 );
 
 final _unfoldCurve = SpringCurve(
@@ -55,14 +69,16 @@ final _unfoldCurve = SpringCurve(
 /// coordinates of the navigator the route is pushed on.
 ///
 /// Picking an item only runs it. Whoever owns the selection decides what
-/// follows, as the text widgets do with their toolbars: pop this route, or
-/// change [items] and [selection] to keep it up for the new selection.
+/// follows, as the text widgets do with their toolbars: pop this route, change
+/// [items] and [selection] to keep it up, or, as iOS does after a pick that
+/// selects more, pop it and push another that [follows].
 class EditMenuRoute extends PopupRoute<void> {
   EditMenuRoute({
     required this.items,
     required this.selection,
     required this.barrierLabel,
     this.elevated = false,
+    this.follows = false,
   }) : super(requestFocus: false);
 
   final ValueListenable<List<PopupMenuItem>> items;
@@ -71,6 +87,10 @@ class EditMenuRoute extends PopupRoute<void> {
   /// Whether the menu opens from a sheet's [ElevatedSurfaceTheme], which lies
   /// below the navigator the menu is pushed on.
   final bool elevated;
+
+  /// Whether this menu takes over from one only now closing, and so waits for
+  /// it to leave before it opens.
+  final bool follows;
 
   @override
   final String? barrierLabel;
@@ -82,7 +102,8 @@ class EditMenuRoute extends PopupRoute<void> {
   bool get barrierDismissible => true;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 405);
+  Duration get transitionDuration =>
+      follows ? _followDelay + _openDuration : _openDuration;
 
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
@@ -126,9 +147,12 @@ class _EditMenuState extends State<_EditMenu>
   late final _unfolded = CurvedAnimation(parent: _unfold, curve: _unfoldCurve);
   late final _opened = CurvedAnimation(
     parent: widget.animation,
-    curve: _openCurve,
+    curve: widget.route.follows ? _followCurve : _openCurve,
     reverseCurve: Curves.easeIn,
   );
+
+  int? _held;
+  var _heldAt = Offset.zero;
 
   // Stable, as a builder listening anew during the close would reach
   // notifiers their owner has already disposed.
@@ -140,14 +164,31 @@ class _EditMenuState extends State<_EditMenu>
   @override
   void initState() {
     super.initState();
-    widget.route.items.addListener(_foldOnNewItems);
+    widget.route.items.addListener(_resetForNewItems);
   }
 
-  void _foldOnNewItems() => _unfold.value = 0;
+  void _resetForNewItems() {
+    _unfold.value = 0;
+    _held = null;
+  }
+
+  void _setHeld(int index, bool held, Offset at) {
+    // A cell that new items drop cancels its press while the tree is locked,
+    // by when _resetForNewItems has let go of it.
+    if (!held && _held != index) {
+      return;
+    }
+    setState(() {
+      _held = held ? index : null;
+      if (held) {
+        _heldAt = at;
+      }
+    });
+  }
 
   @override
   void dispose() {
-    widget.route.items.removeListener(_foldOnNewItems);
+    widget.route.items.removeListener(_resetForNewItems);
     _opened.dispose();
     _unfolded.dispose();
     _unfold.dispose();
@@ -199,6 +240,18 @@ class _EditMenuState extends State<_EditMenu>
   ) {
     final colorScheme = context.colorScheme;
     final items = widget.route.items.value;
+    final barWidth = widths.take(count).fold(2 * _barInset, (a, b) => a + b);
+    Offset centerOf(int i) {
+      final fromStart =
+          widths.take(i).fold(_barInset, (a, b) => a + b) + widths[i] / 2;
+      return Offset(
+        Directionality.of(context) == TextDirection.ltr
+            ? fromStart
+            : barWidth - fromStart,
+        _barHeight / 2,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _barInset),
       child: Row(
@@ -212,7 +265,11 @@ class _EditMenuState extends State<_EditMenu>
                   child: SizedBox(
                     width: 1,
                     height: _separatorHeight,
-                    child: ColoredBox(color: Divider.colorOf(context)),
+                    child: ColoredBox(
+                      color: _held == i || _held == i - 1
+                          ? const Color(0x00000000)
+                          : Divider.colorOf(context),
+                    ),
                   ),
                 ),
               ),
@@ -232,6 +289,7 @@ class _EditMenuState extends State<_EditMenu>
                       height: _cellPressHeight,
                       child: PressRegion(
                         onTap: () => items[i].onPressed?.call(),
+                        onPressChange: (held) => _setHeld(i, held, centerOf(i)),
                         canRequestFocus: false,
                         shape: AppShape.full,
                         overlay: _pressOverlay(context),
@@ -334,18 +392,31 @@ class _EditMenuState extends State<_EditMenu>
   ) {
     final colorScheme = context.colorScheme;
     if (LiquidGlassScope.of(context)) {
-      return LiquidGlass(
-        style: LiquidGlassStyle.editMenu(colorScheme),
-        borderRadius: AppRadius.all(corner),
-        hold: hold,
-        steadyFrost: true,
-        shadows: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+      final held = _held != null;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(end: held ? 1 : 0),
+        duration: context.motionDuration(held ? _lightIn : _lightOut),
+        curve: Curves.easeOut,
+        builder: (context, lit, child) => LiquidGlass(
+          style: LiquidGlassStyle.editMenu(colorScheme),
+          borderRadius: AppRadius.all(corner),
+          hold: hold,
+          steadyFrost: true,
+          glow: LiquidGlassGlow(
+            center: _heldAt,
+            reach: _barHeight,
+            strength: _heldLight * lit,
+            wash: _heldLightWash,
           ),
-        ],
+          shadows: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+          child: child,
+        ),
         child: child,
       );
     }
@@ -446,6 +517,7 @@ class _EditMenuState extends State<_EditMenu>
                   child: ElasticPress(
                     enabled: unfolded == 0,
                     pullPastEdges: true,
+                    maxGrowth: _pressGrowth,
                     maxPull: _pressPull,
                     child: _buildPane(
                       context,

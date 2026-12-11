@@ -757,11 +757,15 @@ void main() {
       final press = await tester.startGesture(
         tester.getCenter(find.text('Copy')),
       );
+      double lit() =>
+          tester.widget<LiquidGlass>(find.byType(LiquidGlass)).glow!.strength;
+      expect(lit(), 0);
       snapshots = 0;
       for (var frame = 0; frame < 40; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         snapshots += _capture().snapshots;
       }
+      expect(lit(), closeTo(0.065, 1e-6));
       await press.moveBy(const Offset(200, 200));
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -773,6 +777,7 @@ void main() {
         snapshots += _capture().snapshots;
       }
       expect(snapshots, 0);
+      expect(lit(), 0);
 
       navigator.currentState!.pop();
       await tester.pump();

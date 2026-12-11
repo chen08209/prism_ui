@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:prism_ui/prism_ui.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:flutter/gestures.dart';
@@ -65,6 +67,47 @@ Rect _paintedMenu(WidgetTester tester, String label) =>
       ),
     );
 
+double _menuScale(WidgetTester tester) {
+  final menu = find
+      .ancestor(of: find.text('Copy'), matching: find.byType(Surface))
+      .first;
+  return tester.getRect(menu).width / tester.getSize(menu).width;
+}
+
+/// Taps [label] and checks that the menu leaves, then that another opens for
+/// the new selection only once it has.
+Future<void> _expectAnotherMenu(WidgetTester tester, String label) async {
+  final first = ModalRoute.of(tester.element(find.text(label)))!;
+
+  await tester.tap(find.text(label));
+  await tester.pump();
+  await tester.pump();
+  expect(first.isActive, isFalse);
+
+  await tester.pump(const Duration(milliseconds: 230));
+  expect(find.text(label), findsNothing);
+  expect(_menuScale(tester), closeTo(0.2, 0.001));
+
+  await tester.pump(const Duration(milliseconds: 80));
+  expect(_menuScale(tester), inExclusiveRange(0.25, 0.95));
+
+  await tester.pumpAndSettle();
+  expect(_menuScale(tester), closeTo(1, 0.001));
+  expect(ModalRoute.of(tester.element(find.text('Copy'))), isNot(same(first)));
+}
+
+List<bool> _dividers(WidgetTester tester) => [
+  for (final box in tester.widgetList<ColoredBox>(
+    find.descendant(
+      of: find
+          .ancestor(of: find.text('Copy'), matching: find.byType(Surface))
+          .first,
+      matching: find.byType(ColoredBox),
+    ),
+  ))
+    box.color.a > 0,
+];
+
 void main() {
   testWidgets('a right click opens the popup menu', (tester) async {
     final controller = await _pumpField(tester);
@@ -127,17 +170,15 @@ void main() {
     expect(_toolbarShown(tester), isTrue);
   }, variant: _mobile);
 
-  testWidgets('select all updates the open menu in place', (tester) async {
+  testWidgets('select all closes the menu and then opens another', (
+    tester,
+  ) async {
     await _pumpField(tester);
     await _doubleTap(tester, find.byType(TextField));
-    final route = ModalRoute.of(tester.element(find.text('Copy')));
 
-    await tester.tap(find.text('Select all'));
-    await tester.pump();
-    await tester.pump();
+    await _expectAnotherMenu(tester, 'Select all');
 
-    expect(ModalRoute.of(tester.element(find.text('Copy'))), same(route));
-    expect(route!.isCurrent, isTrue);
+    expect(_toolbarShown(tester), isTrue);
   }, variant: _mobile);
 
   testWidgets('select all from the card folds back to the bar', (tester) async {
@@ -201,7 +242,7 @@ void main() {
     expect(find.text('Copy'), findsOneWidget);
   }, variant: _mobile);
 
-  testWidgets('select all in a selection area keeps the menu on a phone', (
+  testWidgets('select all in a selection area opens another menu', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -214,11 +255,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('alpha beta'));
     await tester.pumpAndSettle();
+    final first = ModalRoute.of(tester.element(find.text('Select all')))!;
 
     await tester.tap(find.text('Select all'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    expect(first.isActive, isFalse);
 
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(_menuScale(tester), closeTo(0.2, 0.001));
+
+    await tester.pumpAndSettle();
     expect(find.text('Copy'), findsOneWidget);
+    expect(_menuScale(tester), closeTo(1, 0.001));
   }, variant: _mobile);
 
   testWidgets('press areas stay inside the edit menu on both ends', (
@@ -356,6 +405,91 @@ void main() {
     expect(controller.selection.textInside(controller.text), 'alpha');
     expect(find.text('Copy'), findsOneWidget);
   }, variant: _mobile);
+
+  testWidgets('selecting the word closes the menu and then opens another', (
+    tester,
+  ) async {
+    final controller = await _pumpField(tester);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    controller.selection = const TextSelection.collapsed(offset: 2);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pumpAndSettle();
+    final first = ModalRoute.of(tester.element(find.text('Select')))!;
+
+    await tester.tap(find.text('Select'));
+    await tester.pump();
+    await tester.pump();
+    expect(first.isActive, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(find.text('Select'), findsNothing);
+    expect(_menuScale(tester), closeTo(0.2, 0.001));
+
+    await tester.pumpAndSettle();
+    expect(_menuScale(tester), closeTo(1, 0.001));
+  }, variant: _mobile);
+
+  testWidgets('a held item hides the dividers beside it', (tester) async {
+    await _pumpField(tester);
+    await _doubleTap(tester, find.byType(TextField));
+    final rest = _dividers(tester);
+    expect(rest, everyElement(isTrue));
+
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('Copy')),
+    );
+    await tester.pump(kPressTimeout);
+    await tester.pumpAndSettle();
+
+    expect(_dividers(tester), [false, false, ...rest.skip(2)]);
+
+    await press.cancel();
+    await tester.pumpAndSettle();
+
+    expect(_dividers(tester), rest);
+  }, variant: _mobile);
+
+  testWidgets('new items drop a held item without a trace', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    PopupMenuItem item(String label) =>
+        PopupMenuItem(label: label, onPressed: () {});
+    final items = ValueNotifier([item('Copy'), item('Cut'), item('Paste')]);
+    final selection = ValueNotifier(const Rect.fromLTWH(180, 200, 40, 20));
+    addTearDown(items.dispose);
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      HostApp(navigatorKey: navigator, home: const SizedBox.expand()),
+    );
+    unawaited(
+      navigator.currentState!.push(
+        EditMenuRoute(
+          barrierLabel: 'close',
+          items: items,
+          selection: selection,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('Paste')),
+    );
+    await tester.pump(kPressTimeout);
+    await tester.pumpAndSettle();
+
+    items.value = [item('Copy'), item('Cut')];
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(_dividers(tester), [true]);
+
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    await press.up();
+
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('closing the popup hides the field menu with it', (tester) async {
     await _pumpField(tester);

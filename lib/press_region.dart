@@ -10,6 +10,7 @@ class PressRegion extends StatefulWidget {
     this.onTap,
     this.onHover,
     this.onFocusChange,
+    this.onPressChange,
     this.shape,
     this.fill,
     this.overlay,
@@ -24,6 +25,10 @@ class PressRegion extends StatefulWidget {
   final VoidCallback? onTap;
   final ValueChanged<bool>? onHover;
   final ValueChanged<bool>? onFocusChange;
+
+  /// Hears whether a press is down, as long as [overlay] would show it. A
+  /// region removed while pressed reports the release as the tree unmounts it.
+  final ValueChanged<bool>? onPressChange;
   final ShapeBorder? shape;
   final Color? fill;
   final WidgetStateProperty<Color?>? overlay;
@@ -101,7 +106,13 @@ class _PressRegionState extends State<PressRegion> {
 
   void _setState(WidgetState state, bool on) {
     final changed = on ? _states.add(state) : _states.remove(state);
-    if (changed && widget.overlay != null) {
+    if (!changed) {
+      return;
+    }
+    if (state == WidgetState.pressed) {
+      widget.onPressChange?.call(on);
+    }
+    if (widget.overlay != null) {
       setState(() {});
     }
   }

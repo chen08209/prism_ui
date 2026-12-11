@@ -9,6 +9,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/l10n.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/motion.dart';
+import 'package:prism_ui/navigation_dock.dart' show ElasticPress;
 import 'package:prism_ui/popup.dart';
 import 'package:prism_ui/press_region.dart';
 import 'package:prism_ui/shape.dart';
@@ -35,7 +36,9 @@ const _cardRowHeight = 42.0;
 const _cardInset = 8.0;
 const _cardRowPadding = 12.0;
 const _cardCorner = AppCorner.md + _cardInset;
-const _holdMargin = 4.0;
+const _pressPull = 1.0;
+// Covers the 16 dp ElasticPress swells the bar by, its overshoot and its pull.
+const _holdMargin = 12.0;
 
 final _openCurve = SpringCurve(
   const SpringDescription(mass: 1, stiffness: 522.9, damping: 38.87),
@@ -440,41 +443,46 @@ class _EditMenuState extends State<_EditMenu>
                 alignment: below ? Alignment.topCenter : Alignment.bottomCenter,
                 child: LiquidGlassFade(
                   opacity: _opened,
-                  child: _buildPane(
-                    context,
-                    _lerp(_barHeight / 2, _cardCorner, unfolded),
-                    Rect.fromPoints(
-                      origin + (sweep.topLeft - origin) / scale,
-                      origin + (sweep.bottomRight - origin) / scale,
-                    ).shift(Offset(-left, -top)),
-                    Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (unfolded < 1)
-                          Opacity(
-                            opacity: (1 - unfolded).clamp(0.0, 1.0),
-                            child: OverflowBox(
-                              alignment: AlignmentDirectional.topStart,
-                              minWidth: barWidth,
-                              maxWidth: barWidth,
-                              minHeight: _barHeight,
-                              maxHeight: _barHeight,
-                              child: bar,
+                  child: ElasticPress(
+                    enabled: unfolded == 0,
+                    pullPastEdges: true,
+                    maxPull: _pressPull,
+                    child: _buildPane(
+                      context,
+                      _lerp(_barHeight / 2, _cardCorner, unfolded),
+                      Rect.fromPoints(
+                        origin + (sweep.topLeft - origin) / scale,
+                        origin + (sweep.bottomRight - origin) / scale,
+                      ).shift(Offset(-left, -top)),
+                      Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (unfolded < 1)
+                            Opacity(
+                              opacity: (1 - unfolded).clamp(0.0, 1.0),
+                              child: OverflowBox(
+                                alignment: AlignmentDirectional.topStart,
+                                minWidth: barWidth,
+                                maxWidth: barWidth,
+                                minHeight: _barHeight,
+                                maxHeight: _barHeight,
+                                child: bar,
+                              ),
                             ),
-                          ),
-                        if (unfolded > 0)
-                          Opacity(
-                            opacity: unfolded.clamp(0.0, 1.0),
-                            child: OverflowBox(
-                              alignment: AlignmentDirectional.topStart,
-                              minWidth: cardWidth,
-                              maxWidth: cardWidth,
-                              minHeight: cardHeight,
-                              maxHeight: cardHeight,
-                              child: _buildCard(context),
+                          if (unfolded > 0)
+                            Opacity(
+                              opacity: unfolded.clamp(0.0, 1.0),
+                              child: OverflowBox(
+                                alignment: AlignmentDirectional.topStart,
+                                minWidth: cardWidth,
+                                maxWidth: cardWidth,
+                                minHeight: cardHeight,
+                                maxHeight: cardHeight,
+                                child: _buildCard(context),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

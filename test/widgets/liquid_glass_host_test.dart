@@ -717,7 +717,7 @@ void main() {
   });
 
   for (final quality in LiquidGlassQuality.values) {
-    testWidgets('an edit menu opens and closes on one capture ($quality)', (
+    testWidgets('an edit menu keeps one capture when pressed ($quality)', (
       tester,
     ) async {
       final navigator = GlobalKey<NavigatorState>();
@@ -752,6 +752,27 @@ void main() {
         snapshots += _capture().snapshots;
       }
       expect(snapshots, lessThanOrEqualTo(1));
+
+      await tester.pumpAndSettle();
+      final press = await tester.startGesture(
+        tester.getCenter(find.text('Copy')),
+      );
+      snapshots = 0;
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        snapshots += _capture().snapshots;
+      }
+      await press.moveBy(const Offset(200, 200));
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        snapshots += _capture().snapshots;
+      }
+      await press.cancel();
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        snapshots += _capture().snapshots;
+      }
+      expect(snapshots, 0);
 
       navigator.currentState!.pop();
       await tester.pump();

@@ -56,6 +56,15 @@ bool _toolbarShown(WidgetTester tester) => tester
     .selectionOverlay!
     .toolbarIsVisible;
 
+Rect _paintedMenu(WidgetTester tester, String label) =>
+    ElasticPress.paintBoundsOf(
+      tester.renderObject<RenderBox>(
+        find
+            .ancestor(of: find.text(label), matching: find.byType(Surface))
+            .first,
+      ),
+    );
+
 void main() {
   testWidgets('a right click opens the popup menu', (tester) async {
     final controller = await _pumpField(tester);
@@ -277,6 +286,59 @@ void main() {
     expect(row.left - card.left, 8);
     expect(card.right - row.right, 8);
     expect(card.bottom - row.bottom, 8);
+  }, variant: _mobile);
+
+  testWidgets('a held press swells the whole edit menu', (tester) async {
+    await _pumpField(tester);
+    await _doubleTap(tester, find.byType(TextField));
+    final rest = _paintedMenu(tester, 'Copy');
+
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('Copy')),
+    );
+    await tester.pumpAndSettle();
+    final held = _paintedMenu(tester, 'Copy');
+
+    expect(held.width, closeTo(rest.width + 16, 0.1));
+    expect(held.height / rest.height, closeTo(held.width / rest.width, 1e-3));
+    expect((held.center - rest.center).distance, lessThan(0.1));
+
+    await press.moveBy(const Offset(0, 200));
+    await tester.pumpAndSettle();
+
+    expect(
+      _paintedMenu(tester, 'Copy').center.dy - rest.center.dy,
+      inInclusiveRange(0.5, 1),
+    );
+
+    await press.cancel();
+    await tester.pumpAndSettle();
+
+    expect(
+      _paintedMenu(tester, 'Copy'),
+      rectMoreOrLessEquals(rest, epsilon: 0.1),
+    );
+  }, variant: _mobile);
+
+  testWidgets('the unfolded card does not swell under a press', (tester) async {
+    tester.view.physicalSize = const Size(180, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpField(tester);
+    await _doubleTap(tester, find.byType(TextField));
+    await tester.tap(find.byGlyph(Glyphs.chevronForward));
+    await tester.pumpAndSettle();
+    final rest = _paintedMenu(tester, 'Select all');
+
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('Select all')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_paintedMenu(tester, 'Select all'), rest);
+
+    await press.cancel();
+    await tester.pumpAndSettle();
   }, variant: _mobile);
 
   testWidgets('a caret offers to select its word', (tester) async {

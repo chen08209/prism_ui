@@ -25,16 +25,13 @@ class InputDecoration {
     this.hint,
     this.hintText,
     this.hintMaxLines,
-    this.error,
     this.errorText,
     this.errorStyle,
     this.errorMaxLines,
     this.counter,
     this.counterText,
     this.counterStyle,
-    this.prefix,
     this.prefixText,
-    this.suffix,
     this.suffixText,
     this.prefixIcon,
     this.suffixIcon,
@@ -64,16 +61,13 @@ class InputDecoration {
     this.hoverColor,
     this.border = const NoInputBorder(),
     this.enabled = true,
-  }) : error = null,
-       errorText = null,
+  }) : errorText = null,
        errorStyle = null,
        errorMaxLines = null,
        counter = null,
        counterText = null,
        counterStyle = null,
-       prefix = null,
        prefixText = null,
-       suffix = null,
        suffixText = null,
        prefixIcon = null,
        suffixIcon = null,
@@ -91,16 +85,13 @@ class InputDecoration {
   final Widget? hint;
   final String? hintText;
   final int? hintMaxLines;
-  final Widget? error;
   final String? errorText;
   final TextStyle? errorStyle;
   final int? errorMaxLines;
   final Widget? counter;
   final String? counterText;
   final TextStyle? counterStyle;
-  final Widget? prefix;
   final String? prefixText;
-  final Widget? suffix;
   final String? suffixText;
   final Widget? prefixIcon;
   final Widget? suffixIcon;
@@ -126,16 +117,13 @@ class InputDecoration {
     Widget? hint,
     String? hintText,
     int? hintMaxLines,
-    Widget? error,
     String? errorText,
     TextStyle? errorStyle,
     int? errorMaxLines,
     Widget? counter,
     String? counterText,
     TextStyle? counterStyle,
-    Widget? prefix,
     String? prefixText,
-    Widget? suffix,
     String? suffixText,
     Widget? prefixIcon,
     Widget? suffixIcon,
@@ -159,16 +147,13 @@ class InputDecoration {
       hint: hint ?? this.hint,
       hintText: hintText ?? this.hintText,
       hintMaxLines: hintMaxLines ?? this.hintMaxLines,
-      error: error ?? this.error,
       errorText: errorText ?? this.errorText,
       errorStyle: errorStyle ?? this.errorStyle,
       errorMaxLines: errorMaxLines ?? this.errorMaxLines,
       counter: counter ?? this.counter,
       counterText: counterText ?? this.counterText,
       counterStyle: counterStyle ?? this.counterStyle,
-      prefix: prefix ?? this.prefix,
       prefixText: prefixText ?? this.prefixText,
-      suffix: suffix ?? this.suffix,
       suffixText: suffixText ?? this.suffixText,
       prefixIcon: prefixIcon ?? this.prefixIcon,
       suffixIcon: suffixIcon ?? this.suffixIcon,
@@ -305,8 +290,7 @@ class InputDecorator extends StatelessWidget {
   final bool isEmpty;
   final Widget? child;
 
-  bool get _hasError =>
-      decoration.errorText != null || decoration.error != null;
+  bool get _hasError => decoration.errorText != null;
 
   InputBorder _border(BuildContext context, InputDecoration decoration) {
     final specific = !decoration.enabled
@@ -378,16 +362,15 @@ class InputDecorator extends StatelessWidget {
     );
   }
 
-  Widget? _affix(Widget? widget, String? text, TextStyle style) {
-    final content = widget ?? (text == null ? null : Text(text, style: style));
-    if (content == null) {
+  Widget? _affix(String? text, TextStyle style) {
+    if (text == null) {
       return null;
     }
     return AnimatedOpacity(
       opacity: isEmpty ? 0 : 1,
       duration: _borderDuration,
       curve: Curves.fastOutSlowIn,
-      child: DefaultTextStyle.merge(style: style, child: content),
+      child: Text(text, style: style),
     );
   }
 
@@ -518,8 +501,8 @@ class InputDecorator extends StatelessWidget {
                 maxLines: decoration.hintMaxLines,
                 overflow: TextOverflow.ellipsis,
               ));
-    final prefix = _affix(decoration.prefix, decoration.prefixText, variant);
-    final suffix = _affix(decoration.suffix, decoration.suffixText, variant);
+    final prefix = _affix(decoration.prefixText, variant);
+    final suffix = _affix(decoration.suffixText, variant);
     final content = hintWidget == null
         ? child ?? const SizedBox.shrink()
         : Stack(
@@ -568,9 +551,7 @@ class InputDecorator extends StatelessWidget {
     final errorStyle = small
         .copyWith(color: colorScheme.error)
         .merge(decoration.errorStyle);
-    final helper = decoration.error != null
-        ? DefaultTextStyle.merge(style: errorStyle, child: decoration.error!)
-        : decoration.errorText != null
+    final helper = decoration.errorText != null
         ? _FadeIn(
             child: Text(
               decoration.errorText!,
@@ -861,9 +842,7 @@ class _TextFieldState extends State<TextField>
   }
 
   bool get _hasError =>
-      widget.decoration?.errorText != null ||
-      widget.decoration?.error != null ||
-      _hasIntrinsicError;
+      widget.decoration?.errorText != null || _hasIntrinsicError;
 
   EditableTextState? get _editableText => editableTextKey.currentState;
 

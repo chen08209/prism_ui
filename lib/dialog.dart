@@ -356,9 +356,8 @@ class _AlertFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedPadding(
+    return Padding(
       padding: MediaQuery.viewInsetsOf(context) + _inset,
-      duration: Duration.zero,
       child: MediaQuery.removeViewInsets(
         removeLeft: true,
         removeTop: true,

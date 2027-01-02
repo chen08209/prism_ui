@@ -268,7 +268,6 @@ class BannerHostState extends State<BannerHost> {
       _draggingId = null;
       _resumeTimers();
     }
-    _buffer.removeWhere((message) => message.id == id);
     _hide(id);
   }
 

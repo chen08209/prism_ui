@@ -17,7 +17,11 @@ import 'package:prism_ui/typography.dart';
 // iOS 27's notification banner as the simulator showed it in the foreground.
 const _actionMinDuration = Duration(seconds: 6);
 const _queuedHold = Duration(milliseconds: 3150);
-const _maxBuffered = 8;
+
+/// How many banners wait for a slot. One more drops the first that is no error,
+/// or else the first.
+const maxWaitingBanners = 8;
+
 const _stackedMaxVisible = 3;
 const _bannerGap = 8.0;
 const _bannerInset = 8.0;
@@ -178,7 +182,7 @@ class BannerHostState extends State<BannerHost> {
   }
 
   void _trimBuffer() {
-    while (_buffer.length > _maxBuffered) {
+    while (_buffer.length > maxWaitingBanners) {
       final dropped =
           _buffer.firstWhereOrNull(
             (message) => message.level != BannerLevel.error,

@@ -24,7 +24,6 @@ abstract final class Colors {
 /// Material 3's easing curves, the ones the components move on.
 abstract final class Easing {
   static const emphasizedDecelerate = Cubic(0.05, 0.7, 0.1, 1);
-  static const legacyDecelerate = Cubic(0, 0, 0.2, 1);
   static const standard = Cubic(0.2, 0, 0, 1);
   static const standardAccelerate = Cubic(0.3, 0, 1, 1);
   static const standardDecelerate = Cubic(0, 0, 0, 1);

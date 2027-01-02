@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/gestures.dart'
-    show DragStartBehavior, PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
@@ -20,14 +19,6 @@ const _subtextGap = 4.0;
 const _iconToInputGap = 4.0;
 const _borderDuration = Duration(milliseconds: 167);
 const _hintFade = Duration(milliseconds: 20);
-
-typedef InputCounterWidgetBuilder =
-    Widget? Function(
-      BuildContext context, {
-      required int currentLength,
-      required int? maxLength,
-      required bool isFocused,
-    });
 
 class InputDecoration {
   const InputDecoration({
@@ -749,12 +740,6 @@ class _SelectionGestures extends TextSelectionGestureDetectorBuilder {
 
   final _TextFieldState _state;
 
-  @override
-  bool get onUserTapAlwaysCalled => _state.widget.onTapAlwaysCalled;
-
-  @override
-  void onUserTap() => _state.widget.onTap?.call();
-
   // The press would keep moving the field and its glass under the loupe.
   @override
   void onSingleLongTapStart(LongPressStartDetails details) {
@@ -768,107 +753,65 @@ class TextField extends StatefulWidget {
     super.key,
     this.controller,
     this.focusNode,
-    this.undoController,
     this.decoration = const InputDecoration(),
     this.keyboardType,
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
     this.style,
-    this.strutStyle,
     this.textAlign = TextAlign.start,
     this.textAlignVertical,
-    this.textDirection,
     this.readOnly = false,
     this.showCursor,
     this.autofocus = false,
-    this.obscuringCharacter = '•',
     this.obscureText = false,
     this.autocorrect = true,
-    this.smartDashesType,
-    this.smartQuotesType,
     this.enableSuggestions = true,
     this.maxLines = 1,
     this.minLines,
     this.expands = false,
     this.maxLength,
-    this.maxLengthEnforcement,
     this.onChanged,
-    this.onEditingComplete,
     this.onSubmitted,
     this.inputFormatters,
     this.enabled,
     this.cursorWidth = 2,
-    this.cursorHeight,
-    this.cursorRadius,
-    this.cursorColor,
-    this.keyboardAppearance,
-    this.scrollPadding = const EdgeInsets.all(20),
-    this.dragStartBehavior = DragStartBehavior.start,
-    this.enableInteractiveSelection = true,
-    this.onTap,
-    this.onTapAlwaysCalled = false,
-    this.onTapOutside,
     this.mouseCursor,
-    this.buildCounter,
     this.scrollController,
     this.scrollPhysics,
     this.autofillHints = const <String>[],
-    this.clipBehavior = Clip.hardEdge,
     this.contextMenuBuilder = TextSelectionMenu.editableText,
-    this.canRequestFocus = true,
     this.enableIMEPersonalizedLearning = true,
   });
 
   final TextEditingController? controller;
   final FocusNode? focusNode;
-  final UndoHistoryController? undoController;
   final InputDecoration? decoration;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final TextCapitalization textCapitalization;
   final TextStyle? style;
-  final StrutStyle? strutStyle;
   final TextAlign textAlign;
   final TextAlignVertical? textAlignVertical;
-  final TextDirection? textDirection;
   final bool readOnly;
   final bool? showCursor;
   final bool autofocus;
-  final String obscuringCharacter;
   final bool obscureText;
   final bool autocorrect;
-  final SmartDashesType? smartDashesType;
-  final SmartQuotesType? smartQuotesType;
   final bool enableSuggestions;
   final int? maxLines;
   final int? minLines;
   final bool expands;
   final int? maxLength;
-  final MaxLengthEnforcement? maxLengthEnforcement;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onEditingComplete;
   final ValueChanged<String>? onSubmitted;
   final List<TextInputFormatter>? inputFormatters;
   final bool? enabled;
   final double cursorWidth;
-  final double? cursorHeight;
-  final Radius? cursorRadius;
-  final Color? cursorColor;
-  final Brightness? keyboardAppearance;
-  final EdgeInsets scrollPadding;
-  final DragStartBehavior dragStartBehavior;
-  final bool enableInteractiveSelection;
-  final GestureTapCallback? onTap;
-  final bool onTapAlwaysCalled;
-  final TapRegionCallback? onTapOutside;
   final MouseCursor? mouseCursor;
-  final InputCounterWidgetBuilder? buildCounter;
   final ScrollController? scrollController;
   final ScrollPhysics? scrollPhysics;
   final Iterable<String>? autofillHints;
-  final Clip clipBehavior;
   final EditableTextContextMenuBuilder? contextMenuBuilder;
-  final bool canRequestFocus;
   final bool enableIMEPersonalizedLearning;
 
   @override
@@ -906,7 +849,7 @@ class _TextFieldState extends State<TextField>
       GlobalKey<EditableTextState>();
 
   @override
-  bool get selectionEnabled => widget.enableInteractiveSelection && _isEnabled;
+  bool get selectionEnabled => _isEnabled;
 
   bool get _isEnabled => widget.enabled ?? widget.decoration?.enabled ?? true;
 
@@ -924,16 +867,10 @@ class _TextFieldState extends State<TextField>
 
   EditableTextState? get _editableText => editableTextKey.currentState;
 
-  MaxLengthEnforcement get _effectiveMaxLengthEnforcement =>
-      widget.maxLengthEnforcement ??
-      LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement(
-        defaultTargetPlatform,
-      );
-
   bool get _canRequestFocus =>
       switch (MediaQuery.maybeNavigationModeOf(context) ??
       NavigationMode.traditional) {
-        NavigationMode.traditional => widget.canRequestFocus && _isEnabled,
+        NavigationMode.traditional => _isEnabled,
         NavigationMode.directional => true,
       };
 
@@ -943,7 +880,7 @@ class _TextFieldState extends State<TextField>
     if (widget.controller == null) {
       _controller = TextEditingController();
     }
-    _effectiveFocusNode.canRequestFocus = widget.canRequestFocus && _isEnabled;
+    _effectiveFocusNode.canRequestFocus = _isEnabled;
     _effectiveFocusNode.addListener(_handleFocusChanged);
   }
 
@@ -1058,30 +995,11 @@ class _TextFieldState extends State<TextField>
     if (decoration.counter != null || decoration.counterText != null) {
       return decoration;
     }
-    late final currentLength = _currentLength;
-    final builder = widget.buildCounter;
-    if (builder != null) {
-      final isFocused = _effectiveFocusNode.hasFocus;
-      final built = builder(
-        context,
-        currentLength: currentLength,
-        maxLength: widget.maxLength,
-        isFocused: isFocused,
-      );
-      return built == null
-          ? decoration
-          : decoration.copyWith(
-              counter: Semantics(
-                container: true,
-                liveRegion: isFocused,
-                child: built,
-              ),
-            );
-    }
     final maxLength = widget.maxLength;
     if (maxLength == null) {
       return decoration;
     }
+    final currentLength = _currentLength;
     final counterText = maxLength > 0
         ? '$currentLength/$maxLength'
         : '$currentLength';
@@ -1136,52 +1054,35 @@ class _TextFieldState extends State<TextField>
         showSelectionHandles: _showSelectionHandles,
         controller: controller,
         focusNode: focusNode,
-        undoController: widget.undoController,
         keyboardType: widget.keyboardType,
         textInputAction: widget.textInputAction,
         textCapitalization: widget.textCapitalization,
         style: style,
-        strutStyle: widget.strutStyle,
         textAlign: widget.textAlign,
-        textDirection: widget.textDirection,
         autofocus: widget.autofocus,
-        obscuringCharacter: widget.obscuringCharacter,
         obscureText: widget.obscureText,
         autocorrect: widget.autocorrect,
-        smartDashesType: widget.smartDashesType,
-        smartQuotesType: widget.smartQuotesType,
         enableSuggestions: widget.enableSuggestions,
         maxLines: widget.maxLines,
         minLines: widget.minLines,
         expands: widget.expands,
         selectionColor: focusNode.hasFocus ? selectionColor : null,
-        selectionControls: widget.enableInteractiveSelection
-            ? textSelectionControlsFor(platform)
-            : null,
+        selectionControls: textSelectionControlsFor(platform),
         onChanged: widget.onChanged,
         onSelectionChanged: _handleSelectionChanged,
-        onEditingComplete: widget.onEditingComplete,
         onSubmitted: widget.onSubmitted,
         onSelectionHandleTapped: _handleSelectionHandleTapped,
-        onTapOutside: widget.onTapOutside,
         inputFormatters: [
           ...?widget.inputFormatters,
           if (widget.maxLength != null)
-            LengthLimitingTextInputFormatter(
-              widget.maxLength,
-              maxLengthEnforcement: _effectiveMaxLengthEnforcement,
-            ),
+            LengthLimitingTextInputFormatter(widget.maxLength),
         ],
         rendererIgnoresPointer: true,
         mouseCursor: MouseCursor.defer,
         cursorWidth: widget.cursorWidth,
-        cursorHeight: widget.cursorHeight,
-        cursorRadius: widget.cursorRadius,
         cursorColor: _hasError
             ? colorScheme.error
-            : widget.cursorColor ??
-                  selectionStyle.cursorColor ??
-                  colorScheme.primary,
+            : selectionStyle.cursorColor ?? colorScheme.primary,
         cursorOpacityAnimates: !isDesktopPlatform,
         cursorOffset: apple
             ? Offset(
@@ -1191,10 +1092,8 @@ class _TextFieldState extends State<TextField>
             : null,
         paintCursorAboveText: apple,
         backgroundCursorColor: _backgroundCursorColor,
-        scrollPadding: widget.scrollPadding,
-        keyboardAppearance: widget.keyboardAppearance ?? colorScheme.brightness,
-        enableInteractiveSelection: widget.enableInteractiveSelection,
-        dragStartBehavior: widget.dragStartBehavior,
+        keyboardAppearance: colorScheme.brightness,
+        enableInteractiveSelection: true,
         scrollController: widget.scrollController,
         scrollPhysics: widget.scrollPhysics,
         autofillHints: widget.autofillHints,
@@ -1202,7 +1101,6 @@ class _TextFieldState extends State<TextField>
         autocorrectionTextRectColor: platform == TargetPlatform.iOS
             ? selectionColor
             : null,
-        clipBehavior: widget.clipBehavior,
         enableIMEPersonalizedLearning: widget.enableIMEPersonalizedLearning,
         contextMenuBuilder: widget.contextMenuBuilder,
         magnifierConfiguration: _loupeConfiguration,
@@ -1234,10 +1132,7 @@ class _TextFieldState extends State<TextField>
     }
 
     final maxLength = widget.maxLength;
-    final semanticsMaxLength =
-        _effectiveMaxLengthEnforcement != MaxLengthEnforcement.none &&
-            maxLength != null &&
-            maxLength > 0
+    final semanticsMaxLength = maxLength != null && maxLength > 0
         ? maxLength
         : null;
     return MouseRegion(

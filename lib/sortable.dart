@@ -56,14 +56,19 @@ class ReorderDragStartListener extends StatelessWidget {
 }
 
 /// The sort mode a page's scaffold keeps for its body, or a section keeps
-/// for its own rows.
-class SortModeScope extends InheritedWidget {
+/// for its own rows. A theme, since a dragged row is drawn in the overlay and
+/// only the themes above its list follow it there.
+class SortModeScope extends InheritedTheme {
   const SortModeScope({super.key, required this.sorting, required super.child});
 
   final bool sorting;
 
   static SortModeScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SortModeScope>();
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      SortModeScope(sorting: sorting, child: child);
 
   @override
   bool updateShouldNotify(SortModeScope oldWidget) =>

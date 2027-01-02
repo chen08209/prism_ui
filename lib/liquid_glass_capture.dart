@@ -843,7 +843,7 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     final shader = targets.first.pane.program!.fragmentShader();
     shader
       ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
-      ..setImageSampler(1, atlas, filterQuality: FilterQuality.none);
+      ..setImageSampler(1, atlas, filterQuality: FilterQuality.low);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     for (final (index, entry) in targets.indexed) {

@@ -1504,7 +1504,10 @@ class _LiquidGlassLayer extends Layer {
         ..setImageSampler(
           1,
           contrastImage ?? atlas,
-          filterQuality: FilterQuality.none,
+          // OpenGL ES keeps the filter on the texture, not on the sampler.
+          filterQuality: contrastImage == null
+              ? FilterQuality.low
+              : FilterQuality.none,
         );
       for (final (index, value) in uniforms.indexed) {
         shader.setFloat(index, value);

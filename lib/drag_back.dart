@@ -538,6 +538,15 @@ class _DragBackGestureRecognizer extends HorizontalDragGestureRecognizer
   }
 
   @override
+  void rejectGesture(int pointer) {
+    // A scroll that won goes on moving, with nothing left to claim.
+    if (_down?.pointer == pointer) {
+      _down = null;
+    }
+    super.rejectGesture(pointer);
+  }
+
+  @override
   void handleMoveAhead(PointerMoveEvent event) {
     final down = _down;
     if (down == null ||
